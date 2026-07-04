@@ -1,15 +1,16 @@
 # compose-full.yaml
 #
-# Everything: LGTM + Postgres + Kafka + your app.
-# Use this when your app needs both relational and streaming data alongside
-# full observability.
+# Everything: LGTM + Postgres + Kafka + Redis + your app.
+# Use this when your app needs relational, streaming, and caching data
+# alongside full observability.
 #
-# This is roughly 3 GB of memory across all services on a fresh start.
+# This is roughly 3.5 GB of memory across all services on a fresh start.
 # Plan accordingly on smaller laptops.
 #
 # Service connection summary (from inside the compose network):
 #   Database:     postgres:5432
 #   Kafka:        kafka:9094  (DOCKER listener for compose-internal clients)
+#   Redis:        redis:6379
 #   Telemetry:    http://lgtm:4318
 #   Grafana UI:   http://localhost:3000 (from host)
 
@@ -114,6 +115,22 @@ services:
       kafka:
         condition: service_healthy
 
+  # ─── Redis ─────────────────────────────────────────────────────────────
+  redis:
+    image: docker.io/library/redis:7-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data:Z
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
   # ─── Application slot ───────────────────────────────────────────────────
   app:
     image: your-org/your-app:latest
@@ -124,6 +141,8 @@ services:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "8080:8080"
@@ -136,6 +155,9 @@ services:
       - DB_PASSWORD=apppass
       # Kafka
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9094
+      # Redis
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
       # Telemetry
       - OTEL_SERVICE_NAME=your-app
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
@@ -153,6 +175,7 @@ services:
 volumes:
   postgres-data:
   kafka-data:
+  redis-data:
 
 networks:
   default:
