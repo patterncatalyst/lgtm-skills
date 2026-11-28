@@ -55,9 +55,10 @@ Rules for destructive demos:
   thing you'd kill it with.
 - **Have an out-of-band recovery.** Snapshot the guest *before* running
   destructive demos and revert in seconds (`snapshot-vm.sh` / `revert-vm.sh`),
-  or reboot the guest from the host (`virsh reboot <vm>`) when the guest's own
-  userland is wedged. `/tmp` on the guest is tmpfs — a reboot also clears
-  deployed test binaries.
+  or power-cycle it from the host (`lab-down.sh` + `lab-up.sh`, or
+  `destroy-vm.sh` + `provision-vm.sh`) when the guest's own userland is
+  wedged. `/tmp` on the guest is tmpfs — a reboot also clears deployed test
+  binaries.
 - **Scope as tightly as the mechanism allows** — by pid, cgroup, path, or a
   content signature — so a bug affects one target, not the whole system.
 - **Decide fail-open vs fail-closed deliberately** for inputs the program can't

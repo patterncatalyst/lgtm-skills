@@ -65,7 +65,8 @@ Concrete traps that cost hours the first time. Verified on Fedora 44, kernel
   strings — clamp with `str(ptr, 24)`. Map key types must match exactly across
   probes (cast `args->fd`/`args->ret` to a common width).
 - When a guest's userland is wedged by your own program, **observe and recover
-  from the host** (`virsh`), not the guest.
+  from the host** (`destroy-vm.sh` + `provision-vm.sh`, or `revert-vm.sh`), not
+  the guest.
 
 ## eBPF program lifecycle
 
