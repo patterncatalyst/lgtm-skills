@@ -1,6 +1,6 @@
 ---
 name: lgtm-systems-programming
-description: Hard-won conventions and gotchas for writing, verifying, and demoing low-level systems code — eBPF/kernel programs, syscall-level tooling, anything privileged that runs against a real kernel — plus a ready-to-use KVM/libvirt VM lab (provision + daily lifecycle scripts) so you never load experimental kernel code on your own machine. Use this whenever you are building or debugging systems/kernel/eBPF code, deciding whether a low-level example is really "verified" (it must produce its observable effect, not just load cleanly), writing a demo that could wedge or lock you out of the host, standing up or tearing down a disposable Linux VM to test kernel-side code against, hitting kernel-version drift (attach targets, struct/tracepoint offsets, verifier rules that changed between kernels), or orchestrating verification runs across many examples. Triggers on "set up a VM lab / test VM for kernel work", "provision a Fedora KVM guest", "is this eBPF example actually working", "the verifier rejects my program", "this demo bricked/locked out the box", "why doesn't my probe fire on this kernel", or any systems-programming task where the build succeeding is not the same as the code working. Ships parameterized lab scripts (set LAB_PREFIX to your project) — provision, up/down, snapshot/revert, destroy — and a cloud-init template.
+description: Hard-won conventions and gotchas for writing, verifying, and demoing low-level systems code — eBPF/kernel programs, syscall-level tooling, anything privileged that runs against a real kernel — plus a ready-to-use direct-qemu KVM VM lab (provision + daily lifecycle scripts) so you never load experimental kernel code on your own machine. Use this whenever you are building or debugging systems/kernel/eBPF code, deciding whether a low-level example is really "verified" (it must produce its observable effect, not just load cleanly), writing a demo that could wedge or lock you out of the host, standing up or tearing down a disposable Linux VM to test kernel-side code against, hitting kernel-version drift (attach targets, struct/tracepoint offsets, verifier rules that changed between kernels), or orchestrating verification runs across many examples. Triggers on "set up a VM lab / test VM for kernel work", "provision a Fedora KVM guest", "is this eBPF example actually working", "the verifier rejects my program", "this demo bricked/locked out the box", "why doesn't my probe fire on this kernel", or any systems-programming task where the build succeeding is not the same as the code working. Ships parameterized lab scripts (set LAB_PREFIX to your project) — provision, up/down, snapshot/revert, destroy — and a cloud-init template.
 ---
 
 # Systems-programming: verify behaviorally, run in a throwaway VM
@@ -109,7 +109,6 @@ Set one knob — your project name — then provision:
 
 ```bash
 export LAB_PREFIX=myproject          # VMs become myproject-target / myproject-peer
-export LIBVIRT_DEFAULT_URI=qemu:///system
 scripts/lab/provision-vm.sh "$LAB_PREFIX-target"     # Fedora KVM guest via cloud-init
 scripts/lab/snapshot-vm.sh  "$LAB_PREFIX-target"     # snapshot 'lab-ready' once it's tooled
 ```
@@ -117,19 +116,23 @@ scripts/lab/snapshot-vm.sh  "$LAB_PREFIX-target"     # snapshot 'lab-ready' once
 Daily rhythm:
 
 ```bash
-scripts/lab/lab-up.sh            # start guests, wait for ssh over vsock
-scripts/lab/lab-ssh.sh           # ssh over vsock (generated ssh config, plain <vm> alias)
+scripts/lab/lab-up.sh            # start guests, wait for ssh
+scripts/lab/lab-ssh.sh           # ssh via the generated config (plain <vm> alias)
 scripts/lab/revert-vm.sh "$LAB_PREFIX-target"   # undo a destructive demo in seconds
 scripts/lab/lab-down.sh          # graceful shutdown; FORCE=1 to power off
 scripts/lab/destroy-vm.sh "$LAB_PREFIX-target"  # tear all the way down (disks too)
 ```
 
-Everything is parameterized by `LAB_PREFIX` (default `lab`). The scripts force
-`qemu:///system`; if your login shell isn't in the `libvirt` group yet, wrap a
-command as `sg libvirt -c '...'`. Guests use passt networking and ssh over vsock,
-so the lab adds no bridge, NAT, forwarding or firewall rule to the host and keeps
-working whatever else (Docker, Podman) runs there. Details, prerequisites, and how
-to adapt the cloud-init package set are in `references/vm-lab.md`.
+Everything is parameterized by `LAB_PREFIX` (default `lab`). Each guest's
+`qemu-system-x86_64` runs directly as your user — no libvirt daemon, no
+svirt/SELinux guest labeling, no confined guest agent. Guests use SLIRP
+user-mode networking with a host-loopback ssh port forward (`<prefix>-target`
+on 2222, `<prefix>-peer` on 2223), so the lab adds no bridge, NAT, forwarding
+or firewall rule to the host and keeps working whatever else (Docker, Podman)
+runs there. A dedicated, passphrase-less lab ssh key keeps a hung or
+passphrase-locked host ssh-agent from ever blocking a lab ssh. Details,
+prerequisites, the "why not libvirt" rationale, and how to adapt the
+cloud-init package set are in `references/vm-lab.md`.
 
 ## References
 
