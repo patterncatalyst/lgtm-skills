@@ -556,7 +556,9 @@ def gunzip(raw: bytes, limit: int | None = None) -> bytes:
         pos -= len(d.unused_data)
     if bytes(view[pos:]).strip(b"\0"):  # bytes after the last member go unscanned
         raise ArchiveUnreadable("data after the gzip stream")
-    return b"".join(chunks)
+    out = b"".join(chunks)
+    chunks.clear()
+    return out
 
 
 def text_encoding(data: bytes) -> str:
@@ -695,6 +697,14 @@ def content_units(raw: bytes) -> list[tuple[str, str]]:
     return _units(raw, "", 0, [UNPACK_MAX])
 
 
+def _leaf(data: bytes, budget: list[int]) -> bytes:
+    """Only leaf bytes count against the budget: an archive about to be opened is
+    refunded, and its own contents are charged as they are unpacked."""
+    if data[:2] == GZIP_MAGIC or data[:4] == ZIP_MAGIC:
+        budget[0] += len(data)
+    return data
+
+
 def _units(
     raw: bytes, label: str, depth: int, budget: list[int]
 ) -> list[tuple[str, str]]:
@@ -704,7 +714,7 @@ def _units(
     if raw[:2] == GZIP_MAGIC:
         out = gunzip(raw, min(GZIP_MAX, budget[0]))
         budget[0] -= len(out)
-        return _units(out, label, depth + 1, budget)
+        return _units(_leaf(out, budget), label, depth + 1, budget)
     got = zip_members(raw, budget)
     if got:
         members, office = got
@@ -713,7 +723,9 @@ def _units(
             return [(f"{label}!{w}", t) for w, t in office_units(parts)]
         units: list[tuple[str, str]] = []
         for i, d in members:
-            units += _units(d, f"{label}!{i.filename}", depth + 1, budget)
+            units += _units(
+                _leaf(d, budget), f"{label}!{i.filename}", depth + 1, budget
+            )
         return units
     text = as_text(raw)
     return [] if text is None else [(label, text)]
@@ -884,7 +896,8 @@ def cmd_scrub(
             try:
                 left = content_units(office or raw)
             except ArchiveUnreadable:
-                left = []
+                unreadable.append(rel)
+                continue
             if any(hits(t, rules, cfg, rel) for _, t in left):
                 manual.append(rel)
             continue
@@ -1536,6 +1549,20 @@ def self_test() -> int:
         ):
             got = [w for w, t in content_units(blob) if hits(t, rules, cfg, "-")]
             expect(got == [want], f"{what} scanned: {got!r}")
+        # nested archives are charged for their contents only, not twice
+        saved_unpack = UNPACK_MAX
+        globals()["UNPACK_MAX"] = 3000
+        try:
+            content_units(zipped("in.jar", zipped("big.bin", os.urandom(2000))))
+        except ArchiveUnreadable as e:
+            expect(False, f"nested archive charged once: {e}")
+        try:
+            content_units(zipped("in.jar", zipped("big.bin", os.urandom(4000))))
+            expect(False, "nested contents over the unpack budget raise")
+        except ArchiveUnreadable:
+            pass
+        finally:
+            globals()["UNPACK_MAX"] = saved_unpack
         deep = leak
         for _ in range(ARCHIVE_DEPTH_MAX + 1):
             deep = zipped("d", deep)
@@ -1574,6 +1601,16 @@ def self_test() -> int:
         expect(
             cmd_scrub(repo, cfg, rules, [], dry_run=True) == 0, "scrub is idempotent"
         )
+        bad_jar = repo / "bad.jar"
+        bad_jar.write_bytes(zipped("r.gz", gzip.compress(b"x" * 100)[:20]))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = cmd_scrub(repo, cfg, rules, [str(bad_jar)], dry_run=True)
+        expect(
+            rc == 1 and "unreadable" in err.getvalue(),
+            "scrub reports a nested unreadable archive",
+        )
+        bad_jar.unlink()
         u16 = repo / "u16.txt"
         u16.write_bytes("built by planted-acct\n".encode("utf-16"))
         with contextlib.redirect_stderr(io.StringIO()):
