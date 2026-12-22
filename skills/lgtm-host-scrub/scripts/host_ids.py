@@ -13,15 +13,33 @@ are read at run time, everything else is matched by generic patterns.
     host_ids.py filter  [--repo DIR]            scrub stdin to stdout (captured logs); the
                                                 repo path becomes <repo> (default: the git
                                                 repo holding the working directory, if any)
-    host_ids.py history [--repo DIR] [--emit-rules FILE]
-                                                scan every blob and message in all refs;
-                                                optionally write git filter-repo rules
+    host_ids.py history [--repo DIR] [--emit-rules FILE] [--range REVS]
+                                                scan every blob and message in all refs
+                                                (or only the revisions in REVS, such as
+                                                "<sha> --not --remotes=origin" for a
+                                                pre-push hook); optionally write git
+                                                filter-repo rules
     host_ids.py local   [--repo DIR]            inventory of local copies of old history
     host_ids.py self-test                       planted cases in a throwaway repo
 
 Hits are reported as `path:line: category`, never with the matched value, so a CI
 log does not republish what it found. The rules file written by --emit-rules does
 hold the values: it must live outside the repository and be deleted after use.
+
+Office files (.pptx, .docx, .xlsx, .odp, ...) are zip archives: their XML parts,
+which hold the author metadata and the slide or page text, are checked and scrubbed
+too, and reported as `path!part:line: category` (`path!part#text` for the part's text
+with the XML tags removed). A zip that cannot be read safely (corrupt, encrypted, over
+the size limits) is reported as `office-unreadable`, so it never passes unscanned.
+
+With --range, a commit that changes .host-scrub.toml is reported as `config-change`
+(the config can switch the scan off); HOST_SCRUB_CONFIG_OK=1 accepts it for one run.
+
+Besides the machine, two things identify the owner: their full name (read from the
+account's GECOS field; replaced with `git config --global user.name` when that is a
+different name, such as a brand, else with "the author"; HOST_SCRUB_OWNER_REPL
+overrides it) and the layout of their home
+directory (`~/<dir>/<name>` where that path exists on this machine).
 
 Optional per-repo config `.host-scrub.toml` (committed; holds no identifiers):
 
@@ -33,9 +51,10 @@ Optional per-repo config `.host-scrub.toml` (committed; holds no identifiers):
     kernel-build = ['^8[.]4[.]2-200[.]fc98']     # e.g. the lab guest's pinned kernel
     home-path = ['^/home/fedora$']               # the guest's cloud-init account
 
-Extra literals that identify the machine but are not discoverable (an old hostname,
-a former account) go in an untracked file, one per line, `value` or
-`value==>replacement`: $HOST_SCRUB_EXTRA, else ~/.config/host-scrub/extra.txt.
+Extra literals that identify the machine or the owner but are not discoverable (an
+old hostname, a former account, private project or customer codenames) go in a file
+outside every repository, one per line, `value` or `value==>replacement`, matched
+without regard to case: $HOST_SCRUB_EXTRA, else ~/.config/host-scrub/extra.txt.
 
 Stdlib only; Python 3.11 or newer.
 """
@@ -43,9 +62,12 @@ Stdlib only; Python 3.11 or newer.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fnmatch
 import getpass
 import gzip
+import html
+import io
 import os
 import platform
 import re
@@ -54,6 +76,8 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -87,6 +111,9 @@ class Runtime:
     macs: list[str] = field(default_factory=list)
     boot_uuids: list[str] = field(default_factory=list)
     extra: list[tuple[str, str]] = field(default_factory=list)
+    owner_names: list[str] = field(default_factory=list)
+    owner_repl: str = "the author"
+    home_dir: str = ""  # the real $HOME, for local-path lookups
 
 
 def _read(path: str) -> str:
@@ -183,7 +210,31 @@ def gather(repo: Path | None) -> Runtime:
     rt.macs = sorted(set(rt.macs))
     rt.boot_uuids = re.findall(r"UUID=([0-9a-fA-F-]{36})", _read("/proc/cmdline"))
     rt.extra = _extra_literals()
+    rt.home_dir = home
+    rt.owner_names, rt.owner_repl = _owner()
     return rt
+
+
+def _owner() -> tuple[list[str], str]:
+    """The account holder's full name (GECOS) and what it becomes in public text.
+
+    Only a name of two or more words is used: a one-word GECOS field is usually the
+    account name again, which the `account` rule already covers.
+    """
+    try:
+        import pwd
+
+        name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except (ImportError, KeyError):
+        name = ""
+    if len(name.split()) < 2:
+        return [], "the author"
+    repl = os.environ.get("HOST_SCRUB_OWNER_REPL") or _run(
+        "git", "config", "--global", "user.name"
+    )
+    if not repl or repl.casefold() == name.casefold():
+        repl = "the author"
+    return [name], repl
 
 
 # ----------------------------------------------------------------- the rules
@@ -193,6 +244,13 @@ class Rule:
     pattern: re.Pattern[str]
     replacement: str  # a re.sub template
     literal: str = ""  # set for a runtime literal; used for filter-repo rules
+    accept: Callable[[re.Match[str]], bool] | None = None  # extra test on a match
+
+    def matches(self, text: str):
+        """The pattern's matches that also pass `accept`."""
+        for m in self.pattern.finditer(text):
+            if self.accept is None or self.accept(m):
+                yield m
 
 
 def _lit(
@@ -320,7 +378,20 @@ def runtime_rules(rt: Runtime) -> list[Rule]:
     if rt.repo_path and rt.home and rt.repo_path.startswith(rt.home):
         rules.append(_lit("home-path", rt.repo_path, "<repo>"))
     for value, repl in rt.extra:
-        rules.append(_lit("extra", value, repl))
+        rules.append(_lit("extra", value, repl, icase=True))
+    for name in rt.owner_names:
+        # "Copyright 2026 Brand (Full Name)" becomes "Copyright 2026 Brand".
+        if rt.owner_repl != "the author":
+            rules.append(
+                _lit(
+                    "owner-name", f"{rt.owner_repl} ({name})", rt.owner_repl, icase=True
+                )
+            )
+        rules.append(_lit("owner-name", name, rt.owner_repl, word=True, icase=True))
+    # Before home-path, which would turn it into a ~/ path. A root home ("/") would make
+    # every existing absolute path a hit, so it gets no rule.
+    if len(rt.home_dir.rstrip("/")) >= 2:
+        rules.append(local_path_rule(rt.home_dir))
     if rt.home:
         rules.append(_lit("home-path", rt.home, "~"))
     if rt.cpu_model:
@@ -348,6 +419,31 @@ def runtime_rules(rt: Runtime) -> list[Rule]:
         if len(a) >= 3 and a.lower() not in COMMON_NAMES:
             rules.append(_lit("account", a, "user", word=True))
     return rules
+
+
+LOCAL_PATH_TAIL = (
+    r"/(?P<dir>(?!\.)[A-Za-z0-9_][A-Za-z0-9._-]*)"
+    r"/(?P<name>(?!\.)[A-Za-z0-9_](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?)"
+)  # <name> never ends in a dot, so "see ~/Dev/project." still finds the path
+
+
+def local_path_rule(home_dir: str) -> Rule:
+    """`~/<dir>/<name>` (or `$HOME/...`, or this home's absolute path) where that path
+    exists in this home: the owner's own layout (`~/Dev/<private-project>`), not a
+    generic example. Dot directories such as `~/.config/x` are conventions every reader
+    shares, so they are left alone. The replacement keeps `<name>` and drops the home
+    layout in front of it."""
+    home = Path(home_dir)
+    prefix = rf"(?:~|\$HOME|\$\{{HOME\}}|{re.escape(home_dir.rstrip('/'))})"
+    pattern = re.compile(prefix + LOCAL_PATH_TAIL)
+
+    def exists(m: re.Match[str]) -> bool:
+        try:
+            return (home / m["dir"] / m["name"]).exists()
+        except OSError:
+            return False
+
+    return Rule("local-path", pattern, r"\g<name>", accept=exists)
 
 
 def on_ci_runner() -> bool:
@@ -446,10 +542,109 @@ def scrub_text(text: str, rules: list[Rule], cfg: Config, rel: str) -> str:
         def sub(m: re.Match[str], r: Rule = r) -> str:
             if cfg.value_allowed(r.category, m.group(0)):
                 return m.group(0)
+            if r.accept is not None and not r.accept(m):
+                return m.group(0)
             return m.expand(r.replacement)
 
         text = r.pattern.sub(sub, text)
     return text
+
+
+# Zip archives whose XML parts are documents: OOXML ([Content_Types].xml) and
+# OpenDocument (mimetype). Jars, wheels and other zips are left alone.
+OFFICE_MARKERS = ("[Content_Types].xml", "mimetype")
+OFFICE_PART_MAX = 32 * 1024 * 1024  # one XML part, uncompressed
+OFFICE_TOTAL_MAX = 256 * 1024 * 1024  # all XML parts of one file
+OFFICE_ARCHIVE_MAX = 1024 * 1024 * 1024  # every member, when a scrub rewrites the zip
+OFFICE_MEMBERS_MAX = 20000
+PARAGRAPH_END = re.compile(r"</(?:a|w|text|draw):p>|</text:h>")
+XML_TAG = re.compile(r"<[^>]*>")
+
+
+class OfficeUnreadable(Exception):
+    """A zip that cannot be read safely: corrupt, encrypted, too large, or with
+    duplicate members. Callers report it as a hit, so an unreadable file fails closed
+    rather than passing unscanned."""
+
+
+def _decode_part(data: bytes) -> str:
+    enc = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    try:
+        return data.decode(enc)
+    except UnicodeDecodeError as e:
+        raise OfficeUnreadable("undecodable XML part") from e
+
+
+def office_parts(raw: bytes) -> list[tuple[zipfile.ZipInfo, str]] | None:
+    """The XML parts of an Office file; None when `raw` is a readable zip without an
+    Office marker (a jar, a wheel) or not a zip at all. Raises OfficeUnreadable."""
+    if raw[:4] != b"PK\x03\x04":
+        return None
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        infos = z.infolist()
+        if not any(i.filename in OFFICE_MARKERS for i in infos):
+            return None
+        names = [i.filename for i in infos]
+        if len(infos) > OFFICE_MEMBERS_MAX or len(set(names)) != len(names):
+            raise OfficeUnreadable("too many or duplicate members")
+        parts, total = [], 0
+        for i in infos:
+            if not i.filename.endswith((".xml", ".rels")):
+                continue
+            total += i.file_size
+            if i.file_size > OFFICE_PART_MAX or total > OFFICE_TOTAL_MAX:
+                raise OfficeUnreadable("XML parts over the size limit")
+            parts.append((i, _decode_part(z.read(i))))
+        return parts
+    except OfficeUnreadable:
+        raise
+    except Exception as e:  # corrupt deflate, encrypted member, bad header, ...
+        raise OfficeUnreadable(type(e).__name__) from e
+
+
+def office_units(parts: list[tuple[zipfile.ZipInfo, str]]) -> list[tuple[str, str]]:
+    """(label, text) to scan for each part: the raw XML, and its text with the tags
+    removed, so a name split across formatting runs (`<a:t>Jo</a:t><a:t>e</a:t>`) or
+    written with entities is still found. Only the raw XML can be scrubbed."""
+    units = []
+    for i, t in parts:
+        units.append((i.filename, t))
+        plain = html.unescape(XML_TAG.sub("", PARAGRAPH_END.sub("\n", t)))
+        if plain.strip() and plain != t:
+            units.append((f"{i.filename}#text", plain))
+    return units
+
+
+def safe(text: str) -> str:
+    """A path or ref name made safe to print: control characters become '?'."""
+    return re.sub(r"[\x00-\x1f\x7f]", "?", text)
+
+
+def scrub_office(raw: bytes, rules: list[Rule], cfg: Config, rel: str) -> bytes | None:
+    """The Office file with its text parts scrubbed, or None when nothing changed."""
+    parts = office_parts(raw)
+    if not parts:
+        return None
+    try:
+        if sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(raw)).infolist()) > (
+            OFFICE_ARCHIVE_MAX
+        ):
+            raise OfficeUnreadable("archive over the size limit")
+    except zipfile.BadZipFile as e:
+        raise OfficeUnreadable("BadZipFile") from e
+    # Allow globs name the file in the repository, not the part inside it.
+    new_parts = {i.filename: scrub_text(t, rules, cfg, rel) for i, t in parts}
+    if all(new_parts[i.filename] == t for i, t in parts):
+        return None
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as zin, zipfile.ZipFile(out, "w") as zout:
+        for i in zin.infolist():  # same order, same compression: mimetype stays first
+            data = zin.read(i)
+            if i.filename in new_parts:
+                data = new_parts[i.filename].encode("utf-8")
+            zout.writestr(i, data)
+    return out.getvalue()
 
 
 def hits(text: str, rules: list[Rule], cfg: Config, rel: str) -> list[tuple[int, str]]:
@@ -457,7 +652,7 @@ def hits(text: str, rules: list[Rule], cfg: Config, rel: str) -> list[tuple[int,
     for r in rules:
         if cfg.allowed(r.category, rel):
             continue
-        for m in r.pattern.finditer(text):
+        for m in r.matches(text):
             if r.category == "home-path" and m.group(0) in ("~", "<repo>"):
                 continue
             if cfg.value_allowed(r.category, m.group(0)):
@@ -496,15 +691,28 @@ def cmd_check(repo: Path, cfg: Config, rules: list[Rule]) -> int:
         # are checked for this machine's own values only.
         file_rules = literal if is_self(repo, rel) else rules
         try:
-            text = decode((repo / rel).read_bytes())
+            raw = (repo / rel).read_bytes()
         except OSError:
             continue
-        if text is None:
+        text = decode(raw)
+        if text is not None:
+            units = [(rel, text)]
+        else:
+            try:
+                parts = office_parts(raw)
+            except OfficeUnreadable:
+                print(f"{safe(rel)}: office-unreadable")
+                n_files += 1
+                n_hits += 1
+                continue
+            units = [(f"{rel}!{w}", t) for w, t in office_units(parts or [])]
+        if not units:
             continue
         n_files += 1
-        for line, cat in hits(text, file_rules, cfg, rel):
-            print(f"{rel}:{line}: {cat}")
-            n_hits += 1
+        for where, body in units:
+            for line, cat in hits(body, file_rules, cfg, rel):
+                print(f"{safe(where)}:{line}: {cat}")
+                n_hits += 1
     print(f"host_ids check: {n_files} text file(s), {n_hits} hit(s)", file=sys.stderr)
     return 1 if n_hits else 0
 
@@ -525,7 +733,7 @@ def cmd_scrub(
                 files.append(p)
     else:
         files = [repo / rel for rel in tracked(repo)]
-    changed = []
+    changed, unreadable = [], []
     for f in files:
         try:
             rel = str(f.resolve().relative_to(repo))
@@ -539,6 +747,15 @@ def cmd_scrub(
             continue
         text = decode(raw)
         if text is None:
+            try:
+                office = scrub_office(raw, rules, cfg, rel)
+            except OfficeUnreadable:
+                unreadable.append(rel)
+                continue
+            if office is not None:
+                changed.append(rel)
+                if not dry_run:
+                    f.write_bytes(office)
             continue
         new = scrub_text(text, rules, cfg, rel)
         is_gz = raw[:2] == b"\x1f\x8b"
@@ -552,8 +769,10 @@ def cmd_scrub(
     verb = "would change" if dry_run else "changed"
     print(f"host_ids scrub: {verb} {len(changed)} file(s)", file=sys.stderr)
     for rel in changed[:50]:
-        print(f"  {rel}", file=sys.stderr)
-    return 1 if (dry_run and changed) else 0
+        print(f"  {safe(rel)}", file=sys.stderr)
+    for rel in unreadable:
+        print(f"  unreadable Office file, not scrubbed: {safe(rel)}", file=sys.stderr)
+    return 1 if (dry_run and changed) or unreadable else 0
 
 
 def filter_rules(repo_arg: str | None) -> list[Rule]:
@@ -573,18 +792,33 @@ def cmd_filter(rules: list[Rule]) -> int:
     return 0
 
 
+# Options a --range may carry besides revisions: enough for "<sha> --not --remotes=X",
+# nothing that changes what rev-list prints.
+REV_OPTIONS = ("--not", "--remotes", "--branches", "--tags", "--all")
+
+
 def _replacement_for(rule: Rule, value: str) -> str:
     """The text a matched value becomes, computed with the rule's own template."""
     return rule.pattern.sub(rule.replacement, value, count=1)
 
 
-def cmd_history(repo: Path, cfg: Config, rules: list[Rule], emit: str | None) -> int:
+def cmd_history(
+    repo: Path,
+    cfg: Config,
+    rules: list[Rule],
+    emit: str | None,
+    revs: str | None = None,
+    ref_names: list[str] | None = None,
+) -> int:
     if emit and Path(emit).resolve().is_relative_to(repo):
         sys.exit(
             "host_ids: --emit-rules must be outside the repository (it holds the values)"
         )
+    rev_args = revs.split() if revs else ["--all"]
+    if any(a.startswith("-") and a.split("=")[0] not in REV_OPTIONS for a in rev_args):
+        sys.exit(f"host_ids: --range accepts revisions and {', '.join(REV_OPTIONS)}")
     objects = subprocess.run(
-        ["git", "-C", str(repo), "rev-list", "--all", "--objects"],
+        ["git", "-C", str(repo), "rev-list", "--objects", *rev_args, "--"],
         capture_output=True, text=True, check=True,
     ).stdout.splitlines()  # fmt: skip
     paths: dict[str, str] = {}
@@ -600,20 +834,32 @@ def cmd_history(repo: Path, cfg: Config, rules: list[Rule], emit: str | None) ->
     )  # fmt: skip
     assert batch.stdin and batch.stdout
 
-    def scan(text: str, rel: str, literal_only: bool = False) -> None:
+    office: set[str] = set()
+
+    def scan(
+        text: str,
+        rel: str,
+        literal_only: bool = False,
+        where: str = "",
+        only: str = "",
+        keep: bool = True,
+    ) -> None:
         for r in rules:
             if cfg.allowed(r.category, rel) or cfg.skipped(rel):
                 continue
             if literal_only and not r.literal:
                 continue
-            for m in r.pattern.finditer(text):
+            if only and r.category != only:
+                continue
+            for m in r.matches(text):
                 v = m.group(0)
                 if r.category == "home-path" and v in ("~", "<repo>"):
                     continue
                 if cfg.value_allowed(r.category, v):
                     continue
-                found.setdefault(r.category, set()).add(rel)
-                values.setdefault(v, _replacement_for(r, v))
+                found.setdefault(r.category, set()).add(where or rel)
+                if keep:
+                    values.setdefault(v, _replacement_for(r, v))
 
     for sha, rel in paths.items():
         # Every past version of the tool is scanned for this machine's own values: a
@@ -631,31 +877,93 @@ def cmd_history(repo: Path, cfg: Config, rules: list[Rule], emit: str | None) ->
         text = decode(data)
         if text is not None:
             scan(text, rel, literal_only=own)
+            continue
+        try:
+            parts = office_parts(data)
+        except OfficeUnreadable:
+            found.setdefault("office-unreadable", set()).add(rel)
+            continue
+        for where, part in office_units(parts or []):
+            before = sum(map(len, found.values()))
+            scan(part, rel, where=f"{rel}!{where}")
+            if sum(map(len, found.values())) > before:
+                office.add(rel)
     batch.stdin.close()
     batch.wait()
+    # File names and ref names can carry an account or a codename too. They cannot be
+    # fixed by a text rule (rename the file or ref), so they stay out of --emit-rules.
+    scan("\n".join(sorted(set(paths.values()))), "<file paths>", keep=False)
+    if ref_names:
+        scan("\n".join(ref_names), "<ref names>", keep=False)
+    # An annotated tag being pushed: its message is text, its tagger is an identity.
+    for arg in rev_args:
+        if arg.startswith("-"):
+            continue
+        if _run("git", "-C", str(repo), "cat-file", "-t", arg) != "tag":
+            continue
+        body = _run("git", "-C", str(repo), "cat-file", "tag", arg)
+        head, _, message = body.partition("\n\n")
+        scan(message, "<tag messages>")
+        tagger = "\n".join(
+            re.sub(r"^tagger (.*?) <.*$", r"\1", line)
+            for line in head.splitlines()
+            if line.startswith("tagger ")
+        )
+        scan(tagger, "<tagger names>", only="owner-name", keep=False)
+    # A pushed change to the scan's own config can switch the scan off (skip, allow),
+    # so it needs the owner's explicit OK: HOST_SCRUB_CONFIG_OK=1 for that one push.
+    if revs and os.environ.get("HOST_SCRUB_CONFIG_OK") != "1":
+        touched = subprocess.run(
+            ["git", "-C", str(repo), "log", "--format=%H", *rev_args, "--", CONFIG_NAME],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        if touched:
+            found.setdefault("config-change", set()).add(CONFIG_NAME)
+    log = ["git", "-C", str(repo), "log", *rev_args, "--"]
     messages = subprocess.run(
-        ["git", "-C", str(repo), "log", "--all", "--format=%H%n%B%n%x00"],
+        [*log[:4], "--format=%H%n%B%n%x00", *log[4:]],
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
-    tags = _run(
-        "git", "-C", str(repo), "for-each-ref", "refs/tags", "--format=%(contents)"
-    )
+    tags = ""
+    if not revs:
+        tags = _run(
+            "git", "-C", str(repo), "for-each-ref", "refs/tags", "--format=%(contents)"
+        )
     scan(messages + "\n" + tags, "<commit and tag messages>")
-    n_commits = _run("git", "-C", str(repo), "rev-list", "--all", "--count")
+    # A git identity is public by design (the account name in an e-mail address is
+    # expected), but the owner's full name in it is not: that needs a --mailmap rewrite,
+    # not a text rule, so it is reported and left out of --emit-rules.
+    identities = subprocess.run(
+        [*log[:4], "--format=%an%n%cn", *log[4:]],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    scan(identities, "<author and committer names>", only="owner-name", keep=False)
+    n_commits = _run("git", "-C", str(repo), "rev-list", "--count", *rev_args, "--")
     print(f"host_ids history: {n_commits} commit(s), {len(paths)} path object(s)")
     for cat in sorted(found):
         sample = sorted(found[cat])
         more = f" (+{len(sample) - 5} more)" if len(sample) > 5 else ""
-        print(f"  {cat}: {len(sample)} path(s): {', '.join(sample[:5])}{more}")
+        shown = ", ".join(safe(x) for x in sample[:5])
+        print(f"  {cat}: {len(sample)} path(s): {shown}{more}")
+    if office:
+        print(
+            f"  {len(office)} Office file(s) hit: --replace-text cannot see inside a zip;"
+            " rewrite-history.sh apply rewrites them with a blob callback"
+        )
+    if "config-change" in found:
+        print(
+            f"  {CONFIG_NAME} changed in these commits: it can switch the scan off. "
+            "Review it; the owner may then push once with HOST_SCRUB_CONFIG_OK=1"
+        )
     if not found:
         print("  clean: nothing identifying in any reachable blob or message")
     if emit:
         lines, dropped = format_rules(values)
         if dropped:
             print(f"  {dropped} multi-line match(es) could not be written as rules")
-        Path(emit).write_text(
-            "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8"
-        )
+        fd = os.open(emit, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + ("\n" if lines else ""))
         os.chmod(emit, 0o600)
         print(
             f"  wrote {len(lines)} literal rule(s) to {emit}: review it, then delete it"
@@ -728,8 +1036,15 @@ def self_test() -> int:
         machine_ids=["0123456789abcdef0123456789abcdef"],
         macs=["02:00:5e:10:20:30"],
         boot_uuids=["11111111-2222-3333-4444-555555555555"],
+        extra=[("plantedcodename", "internal")],
+        owner_names=["Planted Person"],
+        owner_repl="PlantedBrand",
     )
     cases = {
+        "o.md": "Copyright 2099 PlantedBrand (Planted Person)\nwritten by planted person\n",
+        "l.md": "see ~/Dev/planted-proj/README.md, $HOME/Dev/planted-proj, "
+        "~/Dev/absent-proj and ~/.config/planted-proj/x\n",
+        "x.md": "the PlantedCodename project\n",
         "a.md": "built in /home/planted-acct/Dev/proj by planted-acct\n",
         "b.json": '{"product_name": "Planted Laptop 9000", "model": "i9-99999X"}\n',
         "c.txt": "Linux planted-host 9.9.9-100.fc99.x86_64 #1 SMP PREEMPT_DYNAMIC "
@@ -755,6 +1070,25 @@ def self_test() -> int:
         (repo / "g.log.gz").write_bytes(
             gzip.compress(b"/home/planted-acct/log\n", mtime=123)
         )
+        fake_home = Path(tmp) / "fake-home"
+        (fake_home / "Dev" / "planted-proj").mkdir(parents=True)
+        fake.home_dir = str(fake_home)
+
+        def make_zip(marker: bool) -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                if marker:
+                    z.writestr("[Content_Types].xml", "<Types/>")
+                z.writestr(
+                    "docProps/core.xml", "<dc:creator>Planted Person</dc:creator>"
+                )
+                z.writestr("ppt/slides/slide1.xml", "<a:t>PLANTEDCODENAME</a:t>")
+                z.writestr("media/x.bin", b"\x00\x01planted person")
+            return buf.getvalue()
+
+        (repo / "deck.pptx").write_bytes(make_zip(marker=True))
+        jar = make_zip(marker=False)
+        (repo / "lib.jar").write_bytes(jar)
         (repo / CONFIG_NAME).write_text(
             '[allow]\nkernel-build = ["pins.sh"]\n'
             "[allow_match]\nkernel-build = ['^7[.]3[.]1-100[.]fc45']\n"
@@ -770,8 +1104,18 @@ def self_test() -> int:
             if not cond:
                 failures.append(what)
 
-        for name in ("a.md", "b.json", "c.txt", "d.txt", "e.txt"):
+        for name in ("a.md", "b.json", "c.txt", "d.txt", "e.txt", "o.md", "x.md"):
             expect(bool(hits(cases[name], rules, cfg, name)), f"check flags {name}")
+        expect(
+            len(hits(cases["l.md"], rules, cfg, "l.md")) == 1,
+            "l.md: one line, only existing non-dot home paths flagged",
+        )
+        deck = office_parts((repo / "deck.pptx").read_bytes()) or []
+        expect(
+            sum(bool(hits(t, rules, cfg, "deck.pptx")) for _, t in deck) == 2,
+            "pptx metadata and slide text flagged",
+        )
+        expect(office_parts((repo / "lib.jar").read_bytes()) is None, "jar not Office")
         expect(not hits(cases["clean.md"], rules, cfg, "clean.md"), "clean.md passes")
         expect(
             bool(hits(cases["noarch.md"], rules, cfg, "noarch.md")), "archless flagged"
@@ -822,6 +1166,123 @@ def self_test() -> int:
         expect(out == want, f"noarch2.md exact: {out!r}")
         out = (repo / "pins.sh").read_text(encoding="utf-8")
         expect(out == cases["pins.sh"], "allowed pin untouched by scrub")
+        out = (repo / "o.md").read_text(encoding="utf-8")
+        want = "Copyright 2099 PlantedBrand\nwritten by PlantedBrand\n"
+        expect(out == want, f"o.md exact: {out!r}")
+        out = (repo / "l.md").read_text(encoding="utf-8")
+        want = (
+            "see planted-proj/README.md, planted-proj, "
+            "~/Dev/absent-proj and ~/.config/planted-proj/x\n"
+        )
+        expect(out == want, f"l.md exact: {out!r}")
+        out = scrub_text(f"at {fake_home}/Dev/planted-proj/x", rules, cfg, "-")
+        expect(out == "at planted-proj/x", f"absolute home local path: {out!r}")
+        out = (repo / "x.md").read_text(encoding="utf-8")
+        expect(out == "the internal project\n", f"x.md exact: {out!r}")
+        with zipfile.ZipFile(repo / "deck.pptx") as z:
+            expect(z.testzip() is None, "scrubbed pptx is a valid zip")
+            core = z.read("docProps/core.xml").decode()
+            slide = z.read("ppt/slides/slide1.xml").decode()
+            media = z.read("media/x.bin")
+        expect(
+            core == "<dc:creator>PlantedBrand</dc:creator>"
+            and slide == "<a:t>internal</a:t>",
+            f"pptx parts scrubbed: {core!r} {slide!r}",
+        )
+        expect(media == b"\x00\x01planted person", "pptx binary part untouched")
+        expect((repo / "lib.jar").read_bytes() == jar, "jar untouched by scrub")
+        # history: the whole history, a pushed range, and commit identities.
+        hrepo = Path(tmp) / "hist"
+        g = ["git", "-C", str(hrepo), "-c", "user.email=p@example.invalid"]
+        g += ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        subprocess.run(["git", "init", "-q", str(hrepo)], check=True)
+        (hrepo / "o.md").write_text(cases["o.md"], encoding="utf-8")
+        subprocess.run([*g, "add", "o.md"], check=True)
+        subprocess.run(
+            [*g, "-c", "user.name=Planted Person", "commit", "-qm", "one"], check=True
+        )
+        hcfg = Config()
+        for revs, want_rc, what in (
+            (None, 1, "history flags all refs"),
+            ("HEAD --not HEAD", 0, "history range with no new commits is clean"),
+        ):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cmd_history(hrepo, hcfg, rules, None, revs)
+            expect(rc == want_rc, f"{what}: rc={rc}")
+            if revs is None:
+                expect(
+                    "<author and committer names>" in buf.getvalue(),
+                    "owner name in a commit identity flagged",
+                )
+
+        def hist(revs: str, refs: list[str] | None = None) -> tuple[int, str]:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cmd_history(hrepo, hcfg, rules, None, revs, refs)
+            return rc, buf.getvalue()
+
+        name = "Planted Person"
+        g2 = [*g, "-c", f"user.name={name.split()[0]}"]
+        subprocess.run(
+            [*g2, "tag", "-a", "v1", "-m", "the PlantedCodename release"], check=True
+        )
+        tag = _run("git", "-C", str(hrepo), "rev-parse", "v1")
+        rc, out = hist(f"{tag} --not HEAD")
+        expect(rc == 1 and "<tag messages>" in out, "pushed tag message flagged")
+        rc, out = hist("HEAD --not HEAD", ["refs/heads/plantedcodename-x"])
+        expect(rc == 1 and "<ref names>" in out, "pushed ref name flagged")
+        rc, _ = hist("HEAD --not HEAD", ["refs/heads/feature/clean"])
+        expect(rc == 0, "clean ref name passes")
+        (hrepo / "planted-acct-notes.md").write_text("ok\n", encoding="utf-8")
+        (hrepo / CONFIG_NAME).write_text('skip = ["*"]\n', encoding="utf-8")
+        subprocess.run([*g2, "add", "-A"], check=True)
+        subprocess.run([*g2, "commit", "-qm", "two"], check=True)
+        rc, out = hist("HEAD --not HEAD~1")
+        expect("<file paths>" in out, "account name in a file path flagged")
+        expect("config-change" in out, "pushed .host-scrub.toml change flagged")
+        os.environ["HOST_SCRUB_CONFIG_OK"] = "1"
+        try:
+            rc, out = hist("HEAD --not HEAD~1")
+        finally:
+            os.environ.pop("HOST_SCRUB_CONFIG_OK", None)
+        expect("config-change" not in out, "HOST_SCRUB_CONFIG_OK accepts the change")
+
+        # local-path edge cases
+        expect(
+            bool(hits("see ~/Dev/planted-proj.\n", rules, cfg, "-")),
+            "sentence-final local path flagged",
+        )
+        root = Runtime(home_dir="/")
+        expect(
+            not [r for r in runtime_rules(root) if r.category == "local-path"],
+            "a root home gets no local-path rule",
+        )
+        # Office edge cases
+        split = "<a:p><a:t>Planted</a:t><a:t> Person</a:t></a:p>"
+        info = zipfile.ZipInfo("ppt/slides/slide2.xml")
+        units = office_units([(info, split)])
+        expect(
+            any(w.endswith("#text") and hits(t, rules, cfg, "-") for w, t in units),
+            "name split across runs flagged in the tag-stripped text",
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("[Content_Types].xml", "<Types/>")
+            z.writestr("docProps/app.xml", "<x>Planted Person</x>".encode("utf-16"))
+        parts = office_parts(buf.getvalue()) or []
+        expect(any(hits(t, rules, cfg, "-") for _, t in parts), "UTF-16 part decoded")
+        good = make_zip(marker=True)
+        at = good.find(b"PK\x03\x04", 4)  # second local header: corrupt member data
+        bad = good[: at - 8] + b"\xff" * 8 + good[at:]
+        try:
+            office_parts(bad)
+            expect(False, "corrupt Office zip raises OfficeUnreadable")
+        except OfficeUnreadable:
+            pass
+        expect(
+            safe("a\x1b[31mb\nc") == "a?[31mb?c", "control characters made printable"
+        )
         gz = (repo / "g.log.gz").read_bytes()
         expect(
             gz[4:8] == b"\0\0\0\0" and gzip.decompress(gz) == b"~/log\n",
@@ -877,7 +1338,7 @@ def self_test() -> int:
     # The tool must never carry this machine's own values, not even in a test fixture.
     own = SELF.read_text(encoding="utf-8")
     for r in runtime_rules(gather(None)):
-        if r.pattern.search(own):
+        if any(r.matches(own)):
             failures.append(f"host_ids.py itself holds this machine's {r.category}")
     for f in failures:
         print(f"FAIL {f}")
@@ -901,6 +1362,18 @@ def main() -> int:
     p = sub.add_parser("history", help="scan all reachable blobs and messages")
     p.add_argument("--repo")
     p.add_argument("--emit-rules", metavar="FILE")
+    p.add_argument(
+        "--range",
+        metavar="REVS",
+        help='revisions to scan instead of all refs, e.g. "<sha> --not --remotes=origin"',
+    )
+    p.add_argument(
+        "--ref-name",
+        action="append",
+        default=[],
+        metavar="REF",
+        help="a ref name being pushed, scanned like text (repeatable)",
+    )
     p = sub.add_parser("local", help="inventory of local copies of old history")
     p.add_argument("--repo")
     sub.add_parser("self-test", help="planted cases in a throwaway repo")
@@ -915,7 +1388,7 @@ def main() -> int:
     if args.cmd == "scrub":
         return cmd_scrub(repo, cfg, rules, args.paths, args.dry_run)
     if args.cmd == "history":
-        return cmd_history(repo, cfg, rules, args.emit_rules)
+        return cmd_history(repo, cfg, rules, args.emit_rules, args.range, args.ref_name)
     return cmd_local(repo)
 
 

@@ -6,3 +6,5 @@ kernel-build = ['fc98\b']                 # fake fixture release, Fedora 98 does
 cpu-model = ['99999']                     # fake fixture part numbers
 home-path = ['^/(home|Users)/X$', '^/home/fedora$']   # placeholder; a VM image's account
 boot-uuid = ['^BOOT_IMAGE=`?$', '^BOOT_IMAGE=\S*redacted']
+# lgtm-blog's default clone paths name the two public Pattern Catalyst site repos.
+local-path = ['/patterncatalyst-(blog|workshops-tutorials-list)$']

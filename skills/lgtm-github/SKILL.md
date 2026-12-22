@@ -38,6 +38,59 @@ against a repo we don't own — still needs explicit sign-off first; this defaul
 is about getting *our new work* backed up early, not about relaxing review on
 shared code.
 
+## Leak gate for public repositories (standing rule)
+
+A public repository must not identify its owner or the machine it was built on, and
+must not name private work. Each of these has leaked from a real project:
+
+| Leak | Example | Caught by (`host_ids.py` category) |
+|------|---------|------------------------------------|
+| Home paths and home layout | `/home/<account>/...`, `~/Dev/<private-project>` in a plan or script | `home-path`, `local-path` |
+| Private names | client, customer or internal project codenames | `extra`, from `~/.config/host-scrub/extra.txt` |
+| The owner's full name | `Copyright 2026 Brand (Full Name)`, a deck's `author` field | `owner-name` |
+| Document metadata | a `.pptx` or `.docx` author, last-modified-by, slide text | the Office scan (`path!part`) |
+| Machine details | hostname, CPU and laptop model, kernel build, MAC, UUIDs | the lgtm-host-scrub categories |
+
+Credentials are a separate rule: they never enter a commit at all. Internal plan
+labels in reader-facing files need a reviewer's judgment; no scan catches them.
+
+How it is enforced:
+
+1. **Every public repository runs `scripts/pre-push-leak-gate.sh` as its pre-push
+   hook.** `scripts/gh-new-repo.sh` installs it before the first push of a public
+   repo; for an existing clone run `scripts/pre-push-leak-gate.sh install` once
+   (it refuses to replace a different pre-push hook; merge the two by hand). The
+   hook scans what the push adds, meaning commits the target remote does not already
+   have, whatever other remotes hold: file contents and names, Office files, commit
+   and tag messages, author, committer and tagger names, and the pushed ref names. It
+   uses lgtm-host-scrub's `host_ids.py` and prints path and category, never the value.
+   A pushed change to `.host-scrub.toml` is blocked too, because that file can switch
+   the scan off. `scripts/pre-push-leak-gate.sh scan` runs the same check on demand.
+2. **Private names live in `~/.config/host-scrub/extra.txt`** (mode 600, one per line,
+   matched without regard to case), never in a repository. Add a codename the day a
+   project starts touching that work.
+3. **The copyright holder and document author are the brand** (`git config --global
+   user.name`), not a personal name. Generators that stamp an author (deck builders,
+   document converters) read it from configuration, never a hardcoded name.
+4. **Fix a blocked push instead of bypassing it.** Rewrite the files
+   (`host_ids.py scrub`) and the unpushed commits (`git commit --amend`,
+   `git rebase -i`), then push again. `git push --no-verify` is the owner's decision
+   alone, for a hit they have read and judged a false positive; record it in the
+   repo's `.host-scrub.toml` `[allow_match]` (a pattern for a public value, never the
+   identifier itself).
+5. **A leak that already reached the remote** follows the lgtm-host-scrub runbook:
+   `rewrite-history.sh` plan, apply, push, with the owner's OK for the force push and
+   for lifting and restoring the `main` ruleset, then the support request for
+   pull-request refs, which a push cannot change.
+6. **CI runs `host_ids.py check` in the summary job** for the generic patterns. A CI
+   runner does not know the owner's name, home or private names, so the local hook is
+   the gate that matters.
+
+Known limits: the scan reads text and Office XML, not image EXIF or PDF metadata, and
+not a workbook embedded inside a deck. It trusts the remote-tracking refs it excludes
+and the regexes in the committed `.host-scrub.toml`. Check those by hand when a file
+type or a remote is new.
+
 ## When to use this skill
 
 - **Bootstrap a new project** — create the remote public repo *first*, then
@@ -69,6 +122,7 @@ shared code.
 |-----------------------------------|---------------------------------------------------------------|
 | `scripts/gh-new-repo.sh`          | Init (if needed) + create a public GitHub repo + push.        |
 | `scripts/gh-protect-branch.sh`    | Apply the `main` ruleset and squash-only merge settings.      |
+| `scripts/pre-push-leak-gate.sh`   | Pre-push hook: block pushes that leak owner or machine details. |
 | `references/commit-conventions.md`| The full `type(scope): summary` commit convention.            |
 | `references/branch-protection.md` | Summary-job workflow skeleton, ruleset JSON, verification.    |
 
@@ -418,10 +472,11 @@ gh api repos/{owner}/{repo}/rulesets  # one active ruleset named main
 
 ## Gotchas checklist
 
-- **Public repo built on a personal machine:** before the first push, and before
-  committing any captured log or machine profile, run `host_ids.py check` from
-  **lgtm-host-scrub**. A history rewrite to remove a leak is a force push: lift the
-  `main` ruleset only with the owner's OK and restore it after.
+- **Public repo built on a personal machine:** the leak gate must be installed
+  (`test -x "$(git rev-parse --git-path hooks/pre-push)"`; see "Leak gate for public repositories"). Run captured
+  logs and machine profiles through `host_ids.py filter` before committing them. A
+  history rewrite to remove a leak is a force push: lift the `main` ruleset only with
+  the owner's OK and restore it after.
 
 - Run from the **project root**, not a parent or `~`.
 - `gh auth status` if any `gh` command 401/403s → have the user `gh auth login`.

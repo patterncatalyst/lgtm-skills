@@ -64,7 +64,9 @@ function newDeck() {
   const pres = new PptxGenJS();
   pres.layout = "LAYOUT_WIDE";
   pres.title = "Designing Cloud-Native REST APIs — Python";
-  pres.author = "Robert Sedor";
+  // The deck's author metadata is public once the .pptx is committed: a brand or
+  // project name, never a person's name unless they chose to publish it.
+  pres.author = process.env.DECK_AUTHOR || "PatternCatalyst";
   pres.company = "Red Hat";
   return pres;
 }

@@ -338,4 +338,4 @@ This project is dual-licensed to separate the code from the writing:
   **Creative Commons Attribution 4.0 International (CC BY 4.0)**
   ([`LICENSE-docs.md`](LICENSE-docs.md)).
 
-Copyright 2026 PatternCatalyst (Robert Sedor).
+Copyright 2026 PatternCatalyst.

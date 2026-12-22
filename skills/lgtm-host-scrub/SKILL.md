@@ -1,6 +1,6 @@
 ---
 name: lgtm-host-scrub
-description: "Find and remove details that identify the development machine or its owner from a public git repository, its whole history and its local leftovers: home paths, account name, hostname, laptop (DMI) and CPU model, exact kernel build, machine-id, MAC addresses, root UUID. Ships host_ids.py (check / scrub / filter / history / local / self-test; reads this machine's values at run time and never writes them down), a three-phase git filter-repo history rewrite (plan, apply, push), a local cleanup of worktrees, branches, reflog and unreachable objects, a CI check, a CLAUDE.md publishing rule, and a GitHub support-request template for pull-request refs. Use when the user asks to remove host, laptop or machine information from a repo, audit repos for leaked paths or machine details, scrub benchmark or profile output before committing, rewrite history to drop leaked identifiers, clean up old local copies after a rewrite, or keep a repo clean with a CI gate. Triggers on 'scrub host info', 'remove my laptop details', 'leaked home path', 'identifies my machine', 'audit our repos for leaks', 'rewrite history to remove', 'filter-repo', 'purge old commits'."
+description: "Find and remove details that identify the development machine or its owner from a public git repository, its whole history and its local leftovers: home paths and home layout (~/Dev/<project>), account name, the owner's full name, private codenames, hostname, laptop (DMI) and CPU model, exact kernel build, machine-id, MAC addresses, root UUID, including inside Office files (.pptx/.docx metadata and text). Ships host_ids.py (check / scrub / filter / history / local / self-test; reads this machine's values at run time and never writes them down), a three-phase git filter-repo history rewrite (plan, apply, push), a local cleanup of worktrees, branches, reflog and unreachable objects, a CI check, a pre-push range scan for the lgtm-github/lgtm-gitlab leak gate, a CLAUDE.md publishing rule, and a GitHub support-request template for pull-request refs. Use when the user asks to remove host, laptop or machine information from a repo, audit repos for leaked paths or machine details, scrub benchmark or profile output before committing, rewrite history to drop leaked identifiers, clean up old local copies after a rewrite, or keep a repo clean with a CI gate. Triggers on 'scrub host info', 'remove my laptop details', 'leaked home path', 'identifies my machine', 'audit our repos for leaks', 'rewrite history to remove', 'filter-repo', 'purge old commits'."
 ---
 
 # LGTM host scrub
@@ -48,7 +48,7 @@ the first time.
 | `check [--repo DIR]` | Scan tracked files (gzip included); exit 1 on a hit. Safe on a CI runner |
 | `scrub [--repo DIR] [--dry-run] [PATH...]` | Rewrite files in place (default: all tracked files). `.gz` recompressed like `gzip -n` |
 | `filter [--repo DIR]` | Scrub stdin to stdout, for a captured log before it is committed; the repo path becomes `<repo>` (default: the repo holding the working directory, if any) |
-| `history [--repo DIR] [--emit-rules FILE]` | Scan every reachable blob, commit message and tag message in all refs; with `--emit-rules`, write literal `git filter-repo` rules outside the repo |
+| `history [--repo DIR] [--emit-rules FILE] [--range REVS]` | Scan every reachable blob, commit message, tag message and author name in all refs (or only `REVS`, such as `"<sha> --not --remotes"` for a pre-push hook); with `--emit-rules`, write literal `git filter-repo` rules outside the repo |
 | `local [--repo DIR]` | Inventory of local copies of old history: worktrees, branches not on any remote, stashes, reflog |
 | `self-test` | Planted fake values in a throwaway repo; must pass before you trust a change to the tool |
 
@@ -57,6 +57,11 @@ the first time.
 | Category | Replacement |
 |---|---|
 | `home-path` (this repo's checkout path, then `$HOME`, then any `/home/X`, `/Users/X`) | `<repo>`, then `~` |
+| `local-path` (`~/<dir>/<name>`, `$HOME/...` or the absolute home path, where that path exists on this machine; dot directories excluded) | `<name>` |
+| `owner-name` (the account's GECOS full name, two words or more; `Brand (Full Name)` first) | `git config --global user.name` when that is a different name (a brand), else `the author`; `HOST_SCRUB_OWNER_REPL` overrides |
+| `extra` (each line of `~/.config/host-scrub/extra.txt`, case-insensitive) | the line's `==>replacement`, else `redacted` |
+| `office-unreadable` (a zip that cannot be read safely: corrupt, encrypted, duplicate members, over the size limits) | not scrubbed: inspect it by hand |
+| `config-change` (`history --range` only: a commit changes `.host-scrub.toml`) | none; `HOST_SCRUB_CONFIG_OK=1` accepts it for one run |
 | `account` | `user` |
 | `hostname` | `host` |
 | `cpu-model` | a derived class such as "Intel 8-core/16-thread laptop CPU"; a part from another vendor becomes "AMD CPU" |
@@ -66,6 +71,25 @@ the first time.
 | `machine-id` | `<machine-id>` |
 | `mac` | `00:00:00:00:00:00` |
 | `boot-uuid` | `<uuid>`; `BOOT_IMAGE=` is replaced by `<redacted>` |
+
+**Office files** (`.pptx`, `.docx`, `.xlsx`, OpenDocument) are zip archives. Their XML
+parts, which hold the author and last-modified-by metadata and the slide or page text,
+are checked, scrubbed and history-scanned like text files and reported as
+`path!part:line: category`. Each part is also scanned with its XML tags removed
+(`path!part#text`), so a name split across formatting runs is found; only the raw XML
+can be scrubbed, so fix a `#text`-only hit in the editor. UTF-16 parts are decoded.
+Other zips (jars, wheels) are left alone. Image EXIF, PDF metadata and workbooks
+embedded inside a deck are not read.
+
+`history` also scans file names and, with `--ref-name`, the ref names being pushed;
+neither can be fixed by a text rule, so they are reported and left out of
+`--emit-rules`.
+
+**Private names** that no machine value reveals (client and internal project
+codenames, a former account, an old hostname) go in `~/.config/host-scrub/extra.txt`
+(or `$HOST_SCRUB_EXTRA`), one `value` or `value==>replacement` per line. The file lives
+outside every repository with mode 600: a list of codenames committed to a public
+repo would publish them.
 
 **Per-repo config** `.host-scrub.toml` (committed; it holds no identifiers):
 
@@ -165,9 +189,12 @@ re-clone; say so before pushing.
 - Pull-request refs are read-only: the mirror drops them before the rewrite, and
   GitHub support purges them (step 6).
 - `--replace-text` cannot see inside compressed blobs (`.gz`, `.zip`, `.jar`).
-  `history` decompresses gzip when it scans, so a hit in a `.gz` path means the rule
-  file will not fix it: drop that path from history with `--path <p> --invert-paths`,
-  or replace the blob with a callback.
+  `rewrite-history.sh apply` adds a blob callback that applies the same literal rules
+  to the XML parts of Office files. `history` also decompresses gzip when it scans,
+  but no rule reaches inside a `.gz`: drop that path from history with
+  `--path <p> --invert-paths`, or extend the callback.
+- An owner name in a commit's author or committer field is reported but cannot be
+  fixed by a text rule; rewrite it with `git filter-repo --mailmap`.
 - Zsh mangles `ref^{}`; quote it, or use `git show-ref`.
 - `perf --version`, `uname -a`, JFR and JMH headers, `lscpu` and `/proc/cpuinfo` dumps
   are the usual sources in benchmark repos; fix the generator, not only the output.
@@ -181,6 +208,8 @@ re-clone; say so before pushing.
 
 ## Composition
 
+- **lgtm-github / lgtm-gitlab:** their `pre-push-leak-gate.sh` runs `history --range` on
+  every push from a public repo, so a leak is stopped before it is published.
 - **lgtm-github:** the scrub lands as a normal PR; branch protection (§6) blocks the
   force push until the owner lifts it; the CI check joins the summary job.
 - **lgtm-tutorial / lgtm-jekyll:** a tutorial whose examples record machine profiles

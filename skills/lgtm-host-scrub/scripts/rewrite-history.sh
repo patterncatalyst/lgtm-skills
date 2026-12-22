@@ -62,8 +62,42 @@ apply)
   # "replace this text with ***REMOVED***" across the whole history.
   bad="$(grep -nvE '^(literal|regex|glob):.+==>' "$work/rules.txt" | cut -d: -f1 | tr '\n' ' ' || true)"
   [[ -z "$bad" ]] || die "rules.txt has malformed line(s): $bad(each needs literal:VALUE==>REPLACEMENT)"
-  (cd "$work/repo.git" && "${FILTER_REPO[@]}" --force \
-      --replace-text "$work/rules.txt" --replace-message "$work/rules.txt")
+  # --replace-text skips binary blobs, so an Office file (a zip) keeps its author
+  # metadata and slide text. This callback applies the same literal rules to the XML
+  # parts of OOXML and OpenDocument files; other zips (jars, wheels) are left alone.
+  read -r -d '' office_callback <<'PY' || true
+import io, os, zipfile
+d = blob.data
+if d[:4] == b"PK\x03\x04":
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(d))
+        infos = zin.infolist()
+        if any(i.filename in ("[Content_Types].xml", "mimetype") for i in infos):
+            pairs = []
+            with open(os.environ["HOST_SCRUB_RULES"], "rb") as f:
+                for line in f.read().splitlines():
+                    if line.startswith(b"literal:") and b"==>" in line:
+                        v, _, r = line[len(b"literal:"):].partition(b"==>")
+                        pairs.append((v, r))
+            out, changed = io.BytesIO(), False
+            with zipfile.ZipFile(out, "w") as zout:
+                for i in infos:
+                    part = zin.read(i)
+                    if i.filename.endswith((".xml", ".rels")):
+                        new = part
+                        for v, r in pairs:
+                            new = new.replace(v, r)
+                        changed = changed or new != part
+                        part = new
+                    zout.writestr(i, part)
+            if changed:
+                blob.data = out.getvalue()
+    except zipfile.BadZipFile:
+        pass
+PY
+  (cd "$work/repo.git" && HOST_SCRUB_RULES="$work/rules.txt" "${FILTER_REPO[@]}" --force \
+      --replace-text "$work/rules.txt" --replace-message "$work/rules.txt" \
+      --blob-callback "$office_callback")
   set +e
   python3 "$HOST_IDS" history --repo "$work/repo.git"
   rc=$?

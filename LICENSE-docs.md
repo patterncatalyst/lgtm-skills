@@ -1,6 +1,6 @@
 # Documentation & Content License
 
-Copyright 2026 PatternCatalyst (Robert Sedor)
+Copyright 2026 PatternCatalyst
 
 The written and visual content of this repository — the tutorial and book
 prose (for example the chapters under `_docs/`), the diagrams and images under
