@@ -60,7 +60,7 @@ the first time.
 | `local-path` (`~/<dir>/<name>`, `$HOME/...` or the absolute home path, where that path exists on this machine; dot directories excluded) | `<name>` |
 | `owner-name` (the account's GECOS full name, two words or more; `Brand (Full Name)` first) | `git config --global user.name` when that is a different name (a brand), else `the author`; `HOST_SCRUB_OWNER_REPL` overrides |
 | `extra` (each line of `~/.config/host-scrub/extra.txt`, case-insensitive) | the line's `==>replacement`, else `redacted` |
-| `archive-unreadable` (a zip or gzip that cannot be read safely: corrupt, truncated, encrypted, duplicate members, over the size limits) | not scrubbed: inspect it by hand |
+| `archive-unreadable` (a zip or gzip that cannot be read safely: corrupt, truncated, encrypted, duplicate or too many members, over the size limits, nested more than three deep; or a tag object that cannot be read) | not scrubbed: inspect it by hand |
 | `config-change` (`history --range` only: a commit changes `.host-scrub.toml`) | none; `HOST_SCRUB_CONFIG_OK=1` accepts it for one run. A push to a URL has no tracking refs to exclude, so the change is reported again on every such push |
 | `account` | `user` |
 | `hostname` | `host` |
@@ -79,10 +79,14 @@ are checked, scrubbed and history-scanned like text files and reported as
 (`path!part#text`), so a name split across formatting runs is found; only the raw XML
 can be scrubbed, so fix a `#text`-only hit in the editor. UTF-16 parts are decoded,
 and a scrubbed part keeps its encoding. Other zips (jars, wheels, plain archives) are
-checked and history-scanned member by member: text members are read and binary members
-(class files) skipped, but nothing inside them is scrubbed. Text files in UTF-16 and
-every member of a gzip stream are read too. Image EXIF, PDF metadata and workbooks
-embedded inside a deck are not read.
+checked and history-scanned member by member: text members are read, binary members
+(class files) skipped, and an archive inside an archive is opened, three levels deep
+under one unpack budget per file. Text in UTF-16, every member of a gzip stream, and
+mostly-ASCII text that is not valid UTF-8 (Latin-1) are read too. `scrub` rewrites
+only UTF-8 and UTF-16 text and Office XML; a hit anywhere else (a jar manifest, a
+nested archive, a Latin-1 file, a name split across Office runs) is listed as "needs a
+manual fix" and `scrub` exits 1. Image EXIF, PDF metadata and workbooks embedded inside
+a deck are not read.
 
 `history` also scans file names and, with `--ref-name`, the ref names being pushed;
 neither can be fixed by a text rule, so they are reported and left out of

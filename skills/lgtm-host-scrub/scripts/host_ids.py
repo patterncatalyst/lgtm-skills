@@ -75,6 +75,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import zipfile
 import zlib
@@ -519,27 +520,43 @@ def tracked(repo: Path) -> list[str]:
 
 
 GZIP_MAX = 256 * 1024 * 1024  # uncompressed bytes of one .gz
+GZIP_MEMBERS_MAX = 10000
+GZIP_CHUNK = 64 * 1024
+GZIP_MAGIC = b"\x1f\x8b"
+ZIP_MAGIC = b"PK\x03\x04"
 UTF16_BOMS = (b"\xff\xfe", b"\xfe\xff")
 
 
-def gunzip(raw: bytes) -> bytes:
-    """Every member of a gzip stream, capped; raises ArchiveUnreadable when the
-    stream is corrupt or too large, so it fails closed instead of passing unscanned."""
-    out, rest = b"", raw
-    while rest[:2] == b"\x1f\x8b":
+def gunzip(raw: bytes, limit: int | None = None) -> bytes:
+    """Every member of a gzip stream, at most `limit` bytes (GZIP_MAX by default), in
+    time linear in the input. Raises ArchiveUnreadable when the stream is corrupt,
+    truncated, too large, has too many members or has data after it, so it fails closed
+    instead of passing unscanned."""
+    limit = GZIP_MAX if limit is None else limit
+    view, pos, size, members = memoryview(raw), 0, 0, 0
+    chunks: list[bytes] = []
+    while view[pos : pos + 2] == GZIP_MAGIC:
+        members += 1
+        if members > GZIP_MEMBERS_MAX:
+            raise ArchiveUnreadable("too many gzip members")
         d = zlib.decompressobj(16 + zlib.MAX_WBITS)
-        try:
-            out += d.decompress(rest, GZIP_MAX - len(out) + 1)
-        except zlib.error as e:
-            raise ArchiveUnreadable("corrupt gzip") from e
-        if len(out) > GZIP_MAX or d.unconsumed_tail:
-            raise ArchiveUnreadable("gzip over the size limit")
-        if not d.eof:
-            raise ArchiveUnreadable("truncated gzip")
-        rest = d.unused_data
-    if rest.strip(b"\0"):  # bytes after the last member would go unscanned
+        while not d.eof:
+            if pos >= len(view):
+                raise ArchiveUnreadable("truncated gzip")
+            piece = view[pos : pos + GZIP_CHUNK]
+            pos += len(piece)
+            try:
+                out = d.decompress(piece, limit - size + 1)
+            except zlib.error as e:
+                raise ArchiveUnreadable("corrupt gzip") from e
+            size += len(out)
+            chunks.append(out)
+            if size > limit or d.unconsumed_tail:
+                raise ArchiveUnreadable("gzip over the size limit")
+        pos -= len(d.unused_data)
+    if bytes(view[pos:]).strip(b"\0"):  # bytes after the last member go unscanned
         raise ArchiveUnreadable("data after the gzip stream")
-    return out
+    return b"".join(chunks)
 
 
 def text_encoding(data: bytes) -> str:
@@ -549,7 +566,7 @@ def text_encoding(data: bytes) -> str:
 def decode(raw: bytes) -> str | None:
     """The text of a file (gzip and UTF-16 included), or None when it is binary.
     Raises ArchiveUnreadable for a gzip that cannot be read safely."""
-    if raw[:2] == b"\x1f\x8b":
+    if raw[:2] == GZIP_MAGIC:
         raw = gunzip(raw)
     try:
         return raw.decode(text_encoding(raw))
@@ -603,15 +620,16 @@ def _decode_part(data: bytes) -> str:
         raise ArchiveUnreadable("undecodable XML part") from e
 
 
-def archive_parts(
-    raw: bytes, office_only: bool = False
-) -> tuple[list[tuple[zipfile.ZipInfo, str]], bool] | None:
-    """The text parts of a zip and whether it is an Office file, or None when `raw` is
-    not a zip. An Office file yields its XML parts; any other zip (a jar, a plain
-    archive) yields its members that are text, unless `office_only`. Raises
+def zip_members(
+    raw: bytes, budget: list[int] | None = None, office_only: bool = False
+) -> tuple[list[tuple[zipfile.ZipInfo, bytes]], bool] | None:
+    """The members of a zip as bytes, and whether it is an Office file, whose members are
+    then its XML parts only. None when `raw` is not a zip, or with `office_only` not an
+    Office file. budget[0] holds the bytes still allowed to be unpacked. Raises
     ArchiveUnreadable for a zip that cannot be read safely."""
-    if raw[:4] != b"PK\x03\x04":
+    if raw[:4] != ZIP_MAGIC:
         return None
+    budget = [OFFICE_TOTAL_MAX] if budget is None else budget
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
         infos = z.infolist()
@@ -621,22 +639,18 @@ def archive_parts(
         names = [i.filename for i in infos]
         if len(infos) > OFFICE_MEMBERS_MAX or len(set(names)) != len(names):
             raise ArchiveUnreadable("too many or duplicate members")
-        parts, total = [], 0
+        members = []
         for i in infos:
             if i.is_dir() or (office and not i.filename.endswith((".xml", ".rels"))):
                 continue
-            total += i.file_size
-            if i.file_size > OFFICE_PART_MAX or total > OFFICE_TOTAL_MAX:
+            if i.file_size > OFFICE_PART_MAX or i.file_size > budget[0]:
                 raise ArchiveUnreadable("members over the size limit")
-            data = z.read(i)
-            if office:
-                parts.append((i, _decode_part(data)))
-            elif b"\0" not in data[:8192] or data[:2] in UTF16_BOMS:
-                try:  # a text member; binary members (class files) are skipped
-                    parts.append((i, data.decode(text_encoding(data))))
-                except UnicodeDecodeError:
-                    continue
-        return parts, office
+            data = z.read(
+                i
+            )  # stops at the declared size, so a lying header cannot grow it
+            budget[0] -= len(data)
+            members.append((i, data))
+        return members, office
     except ArchiveUnreadable:
         raise
     except Exception as e:  # corrupt deflate, encrypted member, bad header, ...
@@ -646,24 +660,63 @@ def archive_parts(
 def office_parts(raw: bytes) -> list[tuple[zipfile.ZipInfo, str]] | None:
     """The XML parts of an Office file; None for anything else. Raises
     ArchiveUnreadable."""
-    got = archive_parts(raw, office_only=True)
-    return got[0] if got else None
+    got = zip_members(raw, office_only=True)
+    return [(i, _decode_part(d)) for i, d in got[0]] if got else None
+
+
+PRINTABLE = bytes([9, 10, 13, *range(32, 127)])
+
+
+def as_text(data: bytes) -> str | None:
+    """The text of `data`, or None when it is binary. UTF-8, and UTF-16 with a BOM,
+    decode strictly. Data that is mostly printable ASCII but does not decode (Latin-1,
+    a damaged UTF-16 file) is read with replacement characters, so its ASCII is still
+    scanned rather than skipped as binary."""
+    try:
+        return data.decode(text_encoding(data))
+    except UnicodeDecodeError:
+        pass
+    if data[:2] in UTF16_BOMS:
+        return data.decode("utf-16", errors="replace")
+    if len(data.translate(None, PRINTABLE)) * 10 <= len(data):
+        return data.decode("utf-8", errors="replace")
+    return None
+
+
+ARCHIVE_DEPTH_MAX = 3  # a gzip or zip inside a gzip or zip, three levels deep
+UNPACK_MAX = 256 * 1024 * 1024  # every byte unpacked from one file, nesting included
 
 
 def content_units(raw: bytes) -> list[tuple[str, str]]:
-    """(suffix, text) units to scan in one file: ("", text) for a text file,
-    ("!member", text) for the parts of a zip, [] for other binaries. Raises
-    ArchiveUnreadable, which callers report as a hit."""
-    text = decode(raw)
-    if text is not None:
-        return [("", text)]
-    got = archive_parts(raw)
-    if not got:
-        return []
-    parts, office = got
-    if office:
-        return [(f"!{w}", t) for w, t in office_units(parts)]
-    return [(f"!{i.filename}", t) for i, t in parts]
+    """(suffix, text) units to scan in one file: ("", text) for a text file or a
+    gzipped one, ("!member", text) for each text member of a zip, with nested archives
+    opened down to ARCHIVE_DEPTH_MAX under one unpack budget for the whole file, and []
+    for other binaries. Raises ArchiveUnreadable, which callers report as a hit."""
+    return _units(raw, "", 0, [UNPACK_MAX])
+
+
+def _units(
+    raw: bytes, label: str, depth: int, budget: list[int]
+) -> list[tuple[str, str]]:
+    archive = raw[:2] == GZIP_MAGIC or raw[:4] == ZIP_MAGIC
+    if archive and depth >= ARCHIVE_DEPTH_MAX:
+        raise ArchiveUnreadable("archives nested too deep")
+    if raw[:2] == GZIP_MAGIC:
+        out = gunzip(raw, min(GZIP_MAX, budget[0]))
+        budget[0] -= len(out)
+        return _units(out, label, depth + 1, budget)
+    got = zip_members(raw, budget)
+    if got:
+        members, office = got
+        if office:
+            parts = [(i, _decode_part(d)) for i, d in members]
+            return [(f"{label}!{w}", t) for w, t in office_units(parts)]
+        units: list[tuple[str, str]] = []
+        for i, d in members:
+            units += _units(d, f"{label}!{i.filename}", depth + 1, budget)
+        return units
+    text = as_text(raw)
+    return [] if text is None else [(label, text)]
 
 
 def office_units(parts: list[tuple[zipfile.ZipInfo, str]]) -> list[tuple[str, str]]:
@@ -725,6 +778,11 @@ def hits(text: str, rules: list[Rule], cfg: Config, rel: str) -> list[tuple[int,
                 continue
             found.append((text.count("\n", 0, m.end() - 1) + 1, r.category))
     return sorted(set(found))
+
+
+# The tool's path in the lgtm-skills repo. History mode has no file on disk to compare,
+# so it exempts this exact path (and the root config), never a file merely named alike.
+OWN_PATH = "skills/lgtm-host-scrub/scripts/host_ids.py"
 
 
 def is_self(repo: Path, rel: str) -> bool:
@@ -794,7 +852,7 @@ def cmd_scrub(
                 files.append(p)
     else:
         files = [repo / rel for rel in tracked(repo)]
-    changed, unreadable = [], []
+    changed, unreadable, manual = [], [], []
     for f in files:
         try:
             rel = str(f.resolve().relative_to(repo))
@@ -821,9 +879,17 @@ def cmd_scrub(
                 changed.append(rel)
                 if not dry_run:
                     f.write_bytes(office)
+            # A jar manifest, a nested archive, a non-UTF-8 file or text split across
+            # Office runs: still flagged by check, but no text rule can rewrite it.
+            try:
+                left = content_units(office or raw)
+            except ArchiveUnreadable:
+                left = []
+            if any(hits(t, rules, cfg, rel) for _, t in left):
+                manual.append(rel)
             continue
         new = scrub_text(text, rules, cfg, rel)
-        is_gz = raw[:2] == b"\x1f\x8b"
+        is_gz = raw[:2] == GZIP_MAGIC
         clean_header = not is_gz or (raw[3] & 0x08 == 0 and raw[4:8] == b"\0\0\0\0")
         if new == text and clean_header:
             continue
@@ -838,7 +904,12 @@ def cmd_scrub(
         print(f"  {safe(rel)}", file=sys.stderr)
     for rel in unreadable:
         print(f"  unreadable archive, not scrubbed: {safe(rel)}", file=sys.stderr)
-    return 1 if (dry_run and changed) or unreadable else 0
+    for rel in manual:
+        print(
+            f"  needs a manual fix (archive or non-UTF-8 text): {safe(rel)}",
+            file=sys.stderr,
+        )
+    return 1 if (dry_run and changed) or unreadable or manual else 0
 
 
 def filter_rules(repo_arg: str | None) -> list[Rule]:
@@ -930,9 +1001,7 @@ def cmd_history(
     for sha, rel in paths.items():
         # Every past version of the tool is scanned for this machine's own values: a
         # fixture once copied from a real file is exactly the leak to find.
-        own = rel in (CONFIG_NAME, SELF.name) or rel.endswith(
-            "/lgtm-host-scrub/scripts/" + SELF.name
-        )
+        own = rel in (CONFIG_NAME, OWN_PATH)
         batch.stdin.write(f"{sha}\n".encode())
         batch.stdin.flush()
         header = batch.stdout.readline().split()
@@ -976,8 +1045,14 @@ def cmd_history(
         sha = fields[0] if len(fields) == 3 and fields[1] == "tag" else ""
         while sha and sha not in seen:
             seen.add(sha)
-            body = _run("git", "-C", str(repo), "cat-file", "tag", sha)
-            head, _, message = body.partition("\n\n")
+            got = subprocess.run(
+                ["git", "-C", str(repo), "cat-file", "tag", sha],
+                check=False, capture_output=True, text=True, errors="replace",
+            )  # fmt: skip
+            if got.returncode != 0:  # an unread tag is a hit, never a pass
+                found.setdefault("archive-unreadable", set()).add(f"<tag {sha[:12]}>")
+                break
+            head, _, message = got.stdout.partition("\n\n")
             scan(message, "<tag messages>")
             tagger = "\n".join(
                 re.sub(r"^tagger (.*?) <.*$", r"\1", ln)
@@ -1217,8 +1292,15 @@ def self_test() -> int:
             bool(hits(cases["pins.sh"], rules, Config(), "pins.sh")),
             "pin flagged without allow",
         )
-        rc = cmd_scrub(repo, cfg, rules, [], dry_run=False)
-        expect(rc == 0, "scrub exits 0")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = cmd_scrub(repo, cfg, rules, [], dry_run=False)
+        expect(
+            rc == 1
+            and "needs a manual fix (archive or non-UTF-8 text): lib.jar"
+            in err.getvalue(),
+            "scrub reports the jar it cannot rewrite",
+        )
         for name in cases:
             text = (repo / name).read_text(encoding="utf-8")
             expect(not hits(text, rules, cfg, name), f"{name} clean after scrub")
@@ -1320,8 +1402,10 @@ def self_test() -> int:
         for where, want_rc, what in (
             ("skills/lgtm-host-scrub/scripts", 0, "the tool's own path is exempt"),
             ("x", 1, "a file merely named host_ids.py is not exempt"),
+            (".", 1, "a root-level host_ids.py is not exempt"),
+            ("vendor/lgtm-host-scrub/scripts", 1, "a vendored copy is not exempt"),
         ):
-            (hrepo / where).mkdir(parents=True)
+            (hrepo / where).mkdir(parents=True, exist_ok=True)
             (hrepo / where / SELF.name).write_text(
                 "home: /home/someone-else/x\n", encoding="utf-8"
             )
@@ -1329,7 +1413,8 @@ def self_test() -> int:
             subprocess.run([*g2, "commit", "-qm", "own"], check=True)
             rc, out = hist("HEAD --not HEAD~1")
             expect(rc == want_rc, f"{what}: rc={rc}")
-            subprocess.run([*g2, "rm", "-rq", where.split("/")[0]], check=True)
+            gone = SELF.name if where == "." else where.split("/")[0]
+            subprocess.run([*g2, "rm", "-rq", gone], check=True)
             subprocess.run([*g2, "commit", "-qm", "unown"], check=True)
         rc, out = hist("HEAD --not HEAD", ["refs/heads/plantedcodename-x"])
         expect(rc == 1 and "<ref names>" in out, "pushed ref name flagged")
@@ -1419,6 +1504,46 @@ def self_test() -> int:
             any(hits(t, rules, cfg, "-") for _, t in content_units(two)),
             "second gzip member scanned",
         )
+        one = gzip.compress(b"x")
+        try:
+            gunzip(one * (GZIP_MEMBERS_MAX + 1))
+            expect(False, "gzip member cap raises ArchiveUnreadable")
+        except ArchiveUnreadable as e:
+            expect("members" in str(e), f"gzip member cap reported: {e}")
+        t0 = time.monotonic()
+        gunzip(one * GZIP_MEMBERS_MAX)
+        expect(time.monotonic() - t0 < 5, "many-member gzip unpacks in linear time")
+
+        # nested archives are opened; too deep is reported, never skipped
+        def zipped(name: str, data: bytes) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(name, data)
+            return out.getvalue()
+
+        leak = b"Built-By: planted-acct\n"
+        for blob, want, what in (
+            (gzip.compress(zipped("M.MF", leak)), "!M.MF", "zip inside a gzip"),
+            (
+                zipped("in.jar", zipped("M.MF", leak)),
+                "!in.jar!M.MF",
+                "zip inside a zip",
+            ),
+            (zipped("x.gz", gzip.compress(leak)), "!x.gz", "gzip inside a zip"),
+            (zipped("L.txt", b"caf\xe9 planted-acct\n"), "!L.txt", "Latin-1 member"),
+            (zipped("N.txt", b"\0" + leak), "!N.txt", "member starting with NUL"),
+            ("by planted-acct\n".encode("utf-16") + b"\0", "", "damaged UTF-16 text"),
+        ):
+            got = [w for w, t in content_units(blob) if hits(t, rules, cfg, "-")]
+            expect(got == [want], f"{what} scanned: {got!r}")
+        deep = leak
+        for _ in range(ARCHIVE_DEPTH_MAX + 1):
+            deep = zipped("d", deep)
+        try:
+            content_units(deep)
+            expect(False, "archives nested too deep raise ArchiveUnreadable")
+        except ArchiveUnreadable:
+            pass
         # scrub keeps a UTF-16 part UTF-16
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1442,7 +1567,21 @@ def self_test() -> int:
             "gz rewritten -n",
         )
         expect(
+            cmd_scrub(repo, cfg, rules, [], dry_run=True) == 1,
+            "scrub still lists the jar",
+        )
+        (repo / "lib.jar").unlink()
+        expect(
             cmd_scrub(repo, cfg, rules, [], dry_run=True) == 0, "scrub is idempotent"
+        )
+        u16 = repo / "u16.txt"
+        u16.write_bytes("built by planted-acct\n".encode("utf-16"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            cmd_scrub(repo, cfg, rules, [str(u16)], dry_run=False)
+        got = u16.read_bytes()
+        expect(
+            got[:2] in UTF16_BOMS and "planted-acct" not in got.decode("utf-16"),
+            f"UTF-16 text file scrubbed and kept UTF-16: {got[:12]!r}",
         )
         planted_repo = "/home/planted-acct/Dev/proj"
         saved_repo, fake.repo_path = fake.repo_path, planted_repo

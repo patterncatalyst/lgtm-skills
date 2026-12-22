@@ -64,9 +64,11 @@ apply)
   [[ -z "$bad" ]] || die "rules.txt has malformed line(s): $bad(each needs literal:VALUE==>REPLACEMENT)"
   # --replace-text skips binary blobs, so an Office file (a zip) keeps its author
   # metadata and slide text. This callback applies the same literal rules to the XML
-  # parts of OOXML and OpenDocument files; other zips (jars, wheels) are left alone.
+  # parts of OOXML and OpenDocument files. Other zips (jars, wheels) and gzip files are
+  # left alone: the history scan that follows still reports a hit inside one, and the
+  # fix is to drop or rebuild that file (filter-repo --path <p> --invert-paths).
   read -r -d '' office_callback <<'PY' || true
-import io, os, zipfile
+import io, os, sys, zipfile
 d = blob.data
 if d[:4] == b"PK\x03\x04":
     try:
@@ -99,8 +101,8 @@ if d[:4] == b"PK\x03\x04":
                     zout.writestr(i, part)
             if changed:
                 blob.data = out.getvalue()
-    except Exception:  # left as is; the history scan that follows reports it
-        pass
+    except Exception as e:  # left as is; the history scan that follows reports it
+        sys.stderr.write(f"office callback: a zip was left unscrubbed ({type(e).__name__})\n")
 PY
   (cd "$work/repo.git" && HOST_SCRUB_RULES="$work/rules.txt" "${FILTER_REPO[@]}" --force \
       --replace-text "$work/rules.txt" --replace-message "$work/rules.txt" \
