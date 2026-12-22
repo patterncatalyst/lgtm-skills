@@ -1,6 +1,6 @@
 ---
 name: lgtm-gitlab
-description: "GitLab (glab) git workflow for the lgtm projects: create a private GitLab project (including under groups/subgroups such as gitlab.cee.redhat.com/internal/...) and ship each release iteration as a squash-merged MR, an `rNN.x` tag on main, and a notes-only GitLab release, following the Conventional Commits convention. Use for GitLab-hosted projects whenever the user wants to create or initialize a GitLab project (especially private or in a subgroup), push a project up for the first time, ship/land a new release iteration, write a commit in the project's type/scope convention (docs/site/demo/ci/chore/fix/feat/refactor/style with `§N`, `demo-NN`, or `rNN.x` scopes), open a merge request (MR), tag and publish a notes-only GitLab release, or run the `git add -A && git commit && git push && glab ci status` pattern. Triggers on 'create the gitlab project', 'make it private', 'push this up to gitlab', 'give me the git commands', 'open an MR', 'create a merge request', 'ship r27', or a `gitlab.cee.redhat.com` remote. For GitHub-hosted projects use lgtm-github instead. Assumes the GitLab CLI (`glab`) is installed and authenticated."
+description: "GitLab (glab) git workflow for the lgtm projects: create a private GitLab project (including under groups/subgroups such as gitlab.example.com/my-group/my-team/...) and ship each release iteration as a squash-merged MR, an `rNN.x` tag on main, and a notes-only GitLab release, following the Conventional Commits convention. Use for GitLab-hosted projects whenever the user wants to create or initialize a GitLab project (especially private or in a subgroup), push a project up for the first time, ship/land a new release iteration, write a commit in the project's type/scope convention (docs/site/demo/ci/chore/fix/feat/refactor/style with `§N`, `demo-NN`, or `rNN.x` scopes), open a merge request (MR), tag and publish a notes-only GitLab release, or run the `git add -A && git commit && git push && glab ci status` pattern. Triggers on 'create the gitlab project', 'make it private', 'push this up to gitlab', 'give me the git commands', 'open an MR', 'create a merge request', 'ship r27', or a `gitlab.cee.redhat.com` remote. For GitHub-hosted projects use lgtm-github instead. Assumes the GitLab CLI (`glab`) is installed and authenticated."
 ---
 
 # LGTM GitLab Skill
@@ -15,10 +15,71 @@ gotchas handled every time.
 > `gh`, pull requests, and GitHub Actions. This skill uses `glab`, **merge requests (MRs)**,
 > and **GitLab pipelines**.
 
+## Leak gate for public repositories (standing rule)
+
+A private project on an internal instance may name internal work; the gate is for
+projects whose content is public (`VISIBILITY=public`, or a mirror to a public host).
+A public repository must not identify its owner or the machine it was built on, and
+must not name private work. Each of these has leaked from a real project:
+
+| Leak | Example | Caught by (`host_ids.py` category) |
+|------|---------|------------------------------------|
+| Home paths and home layout | `/home/<account>/...`, `~/Dev/<private-project>` in a plan or script | `home-path`, `local-path` |
+| Private names | client, customer or internal project codenames | `extra`, from `~/.config/host-scrub/extra.txt` |
+| The owner's full name | `Copyright 2026 Brand (Full Name)`, a deck's `author` field | `owner-name` |
+| Document metadata | a `.pptx` or `.docx` author, last-modified-by, slide text | the Office scan (`path!part`) |
+| Machine details | hostname, CPU and laptop model, kernel build, MAC, UUIDs | the lgtm-host-scrub categories |
+
+Credentials are a separate rule: they never enter a commit at all. Internal plan
+labels in reader-facing files need a reviewer's judgment; no scan catches them.
+
+How it is enforced:
+
+1. **Every public repository runs `scripts/pre-push-leak-gate.sh` as its pre-push
+   hook.** `scripts/glab-new-repo.sh` installs it before the first push when
+   `VISIBILITY=public`; for an existing clone run
+   `scripts/pre-push-leak-gate.sh install` once (it refuses to replace a different
+   pre-push hook; merge the two by hand). The hook scans what the push adds, meaning
+   commits the target remote does not already have, whatever other remotes hold:
+   file contents and names, Office files, commit and tag messages, author, committer
+   and tagger names, and the pushed ref names. It uses lgtm-host-scrub's
+   `host_ids.py` and prints path and category, never the value. A pushed change to
+   `.host-scrub.toml` is blocked too, because that file can switch the scan off.
+   `scripts/pre-push-leak-gate.sh scan` runs the same check on demand.
+2. **Private names live in `~/.config/host-scrub/extra.txt`** (mode 600, one per line,
+   matched without regard to case), never in a repository. Add a codename the day a
+   project starts touching that work.
+3. **The copyright holder and document author are the brand** (`git config --global
+   user.name`), not a personal name. Generators that stamp an author (deck builders,
+   document converters) read it from configuration, never a hardcoded name.
+4. **Fix a blocked push instead of bypassing it.** Rewrite the files
+   (`host_ids.py scrub`) and the unpushed commits (`git commit --amend`,
+   `git rebase -i`), then push again. `git push --no-verify` is the owner's decision
+   alone, for a hit they have read and judged a false positive; record it in the
+   repo's `.host-scrub.toml` `[allow_match]` (a pattern for a public value, never the
+   identifier itself).
+5. **A leak that already reached the remote** follows the lgtm-host-scrub runbook:
+   `rewrite-history.sh` plan, apply, push, with the owner's OK for the force push and
+   for allowing, then disallowing, force pushes on the protected `main`. Then ask the
+   instance admins to purge merge-request refs (`refs/merge-requests/*`), which a push
+   cannot change.
+6. **Add a pipeline job that runs `host_ids.py check`** for the generic patterns
+   (this skill ships no `.gitlab-ci.yml`). A CI runner does not know the owner's name,
+   home or private names, so the local hook is the gate that matters.
+7. **A project mirrored to a public host** needs the hook even when it was created
+   private: run `scripts/pre-push-leak-gate.sh install` in the clone that pushes.
+
+Known limits: the scan reads text (UTF-8 and UTF-16), gzip, Office XML and the text
+members of other zips, not image EXIF or PDF metadata, and not a workbook embedded
+inside a deck. A push to a URL rather than a named remote scans the whole ancestry, so a
+past `config-change` is reported again; push to the named remote instead. It trusts the
+remote-tracking refs it excludes and the regexes in the committed `.host-scrub.toml`.
+Check those by hand when a file type or a remote is new.
+
 ## When to use this skill
 
 - **Create / initialize a GitLab project** — first push of a project, especially a private
-  one, and especially under a **group/subgroup** (e.g. `internal/ga-speedrun/<name>`).
+  one, and especially under a **group/subgroup** (e.g. `my-group/my-team/<name>`).
 - **Ship a release iteration** — branch `release/rNN`, MR, squash-merge, tag `rNN.x`, publish
   the release (notes only).
 - **Everyday commit + push** following the house commit convention.
@@ -44,6 +105,7 @@ gotchas handled every time.
 | Path                              | Purpose                                                          |
 |-----------------------------------|-----------------------------------------------------------------|
 | `scripts/glab-new-repo.sh`        | Init (if needed) + create a private GitLab project + push.       |
+| `scripts/pre-push-leak-gate.sh`   | Pre-push hook: block pushes that leak owner or machine details. |
 | `references/commit-conventions.md`| The full `type(scope): summary` commit convention.              |
 
 The scripts are plain bash and safe to read aloud as the underlying commands; prefer running
@@ -65,7 +127,7 @@ git push -u origin main
 
 A bare name with no slash creates the project under your **personal namespace**. For a peer
 project under an existing subgroup, pass the full path, e.g.
-`internal/ga-speedrun/my-project`.
+`my-group/my-team/my-project`.
 
 If the directory isn't a git repo yet, or has no commits, initialize first:
 
@@ -239,6 +301,8 @@ glab mr merge --squash --remove-source-branch
 
 ## Gotchas checklist
 
+- **Public project:** the leak gate must be installed (`test -x "$(git rev-parse --git-path hooks/pre-push)"`; see
+  "Leak gate for public repositories").
 - Run from the **project root**, not a parent or `~`.
 - `glab auth status` if any `glab` command 401/403s → have the user `glab auth login`. A
   **502/503** means the instance is down (common on internal GitLab) — retry, don't hack around.

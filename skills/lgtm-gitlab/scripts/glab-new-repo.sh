@@ -7,7 +7,7 @@
 #   glab-new-repo.sh [path] [description]
 #
 #   path         Full project path INCLUDING group/subgroup, e.g.
-#                  internal/ga-speedrun/my-project
+#                  my-group/my-team/my-project
 #                Bare name (no slash) creates under your personal namespace.
 #                Default: current directory name (personal namespace).
 #   description  optional one-line description
@@ -56,6 +56,13 @@ if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
 fi
 
 BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || echo main)"
+
+# Public repositories get the leak gate (pre-push-leak-gate.sh) before their first
+# push, so nothing identifying the owner or their machine is published.
+if [ "${VIS}" = "public" ]; then
+  bash "$(dirname "$0")/pre-push-leak-gate.sh" install . \
+    || { echo "error: could not install the leak gate" >&2; exit 1; }
+fi
 
 # If origin already exists, just push.
 if git remote get-url origin >/dev/null 2>&1; then
