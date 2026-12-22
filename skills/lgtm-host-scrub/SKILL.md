@@ -60,8 +60,8 @@ the first time.
 | `local-path` (`~/<dir>/<name>`, `$HOME/...` or the absolute home path, where that path exists on this machine; dot directories excluded) | `<name>` |
 | `owner-name` (the account's GECOS full name, two words or more; `Brand (Full Name)` first) | `git config --global user.name` when that is a different name (a brand), else `the author`; `HOST_SCRUB_OWNER_REPL` overrides |
 | `extra` (each line of `~/.config/host-scrub/extra.txt`, case-insensitive) | the line's `==>replacement`, else `redacted` |
-| `office-unreadable` (a zip that cannot be read safely: corrupt, encrypted, duplicate members, over the size limits) | not scrubbed: inspect it by hand |
-| `config-change` (`history --range` only: a commit changes `.host-scrub.toml`) | none; `HOST_SCRUB_CONFIG_OK=1` accepts it for one run |
+| `archive-unreadable` (a zip or gzip that cannot be read safely: corrupt, truncated, encrypted, duplicate members, over the size limits) | not scrubbed: inspect it by hand |
+| `config-change` (`history --range` only: a commit changes `.host-scrub.toml`) | none; `HOST_SCRUB_CONFIG_OK=1` accepts it for one run. A push to a URL has no tracking refs to exclude, so the change is reported again on every such push |
 | `account` | `user` |
 | `hostname` | `host` |
 | `cpu-model` | a derived class such as "Intel 8-core/16-thread laptop CPU"; a part from another vendor becomes "AMD CPU" |
@@ -77,8 +77,11 @@ parts, which hold the author and last-modified-by metadata and the slide or page
 are checked, scrubbed and history-scanned like text files and reported as
 `path!part:line: category`. Each part is also scanned with its XML tags removed
 (`path!part#text`), so a name split across formatting runs is found; only the raw XML
-can be scrubbed, so fix a `#text`-only hit in the editor. UTF-16 parts are decoded.
-Other zips (jars, wheels) are left alone. Image EXIF, PDF metadata and workbooks
+can be scrubbed, so fix a `#text`-only hit in the editor. UTF-16 parts are decoded,
+and a scrubbed part keeps its encoding. Other zips (jars, wheels, plain archives) are
+checked and history-scanned member by member: text members are read and binary members
+(class files) skipped, but nothing inside them is scrubbed. Text files in UTF-16 and
+every member of a gzip stream are read too. Image EXIF, PDF metadata and workbooks
 embedded inside a deck are not read.
 
 `history` also scans file names and, with `--ref-name`, the ref names being pushed;
@@ -190,7 +193,9 @@ re-clone; say so before pushing.
   GitHub support purges them (step 6).
 - `--replace-text` cannot see inside compressed blobs (`.gz`, `.zip`, `.jar`).
   `rewrite-history.sh apply` adds a blob callback that applies the same literal rules
-  to the XML parts of Office files. `history` also decompresses gzip when it scans,
+  to the XML parts of Office files, UTF-16 parts included; a zip it cannot read is left
+  as it is and the history scan that follows reports it. `history` also decompresses
+  gzip and reads the text members of other zips when it scans,
   but no rule reaches inside a `.gz`: drop that path from history with
   `--path <p> --invert-paths`, or extend the callback.
 - An owner name in a commit's author or committer field is reported but cannot be

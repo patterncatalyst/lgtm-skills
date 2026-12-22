@@ -86,10 +86,12 @@ How it is enforced:
    runner does not know the owner's name, home or private names, so the local hook is
    the gate that matters.
 
-Known limits: the scan reads text and Office XML, not image EXIF or PDF metadata, and
-not a workbook embedded inside a deck. It trusts the remote-tracking refs it excludes
-and the regexes in the committed `.host-scrub.toml`. Check those by hand when a file
-type or a remote is new.
+Known limits: the scan reads text (UTF-8 and UTF-16), gzip, Office XML and the text
+members of other zips, not image EXIF or PDF metadata, and not a workbook embedded
+inside a deck. A push to a URL rather than a named remote scans the whole ancestry, so a
+past `config-change` is reported again; push to the named remote instead. It trusts the
+remote-tracking refs it excludes and the regexes in the committed `.host-scrub.toml`.
+Check those by hand when a file type or a remote is new.
 
 ## When to use this skill
 

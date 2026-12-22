@@ -2,7 +2,7 @@
 # lgtm leak gate: a git pre-push hook that blocks a push whose new commits would
 # publish something identifying the owner or their machine. It scans what the push
 # adds, meaning commits the target remote does not already have: file contents and
-# file names, Office file metadata and text, commit and tag messages, author, committer
+# file names, Office and zip members, gzip, commit and tag messages, author, committer
 # and tagger names, and the ref names being pushed. The scan is lgtm-host-scrub's
 # host_ids.py, which covers:
 #   - home paths and the layout of this home (~/Dev/<project> that exists here)

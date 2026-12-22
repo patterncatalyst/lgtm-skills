@@ -32,7 +32,7 @@ plan)
   chmod 700 "$work"
   echo "$url" > "$work/url"
   echo "$repo" > "$work/source"
-  git clone -q --mirror "$url" "$work/repo.git"
+  git clone -q --mirror -- "$url" "$work/repo.git"
   # Pull-request refs cannot be rewritten or pushed; keep them out of the mirror.
   git -C "$work/repo.git" for-each-ref --format='%(refname)' refs/pull \
     | xargs -r -n1 git -C "$work/repo.git" update-ref -d
@@ -85,14 +85,21 @@ if d[:4] == b"PK\x03\x04":
                     part = zin.read(i)
                     if i.filename.endswith((".xml", ".rels")):
                         new = part
-                        for v, r in pairs:
-                            new = new.replace(v, r)
+                        if part[:2] in (b"\xff\xfe", b"\xfe\xff"):  # a UTF-16 part
+                            text = part.decode("utf-16")
+                            for v, r in pairs:
+                                text = text.replace(v.decode(), r.decode())
+                            new = text.encode("utf-16-le" if part[:2] == b"\xff\xfe" else "utf-16-be")
+                            new = part[:2] + new
+                        else:
+                            for v, r in pairs:
+                                new = new.replace(v, r)
                         changed = changed or new != part
                         part = new
                     zout.writestr(i, part)
             if changed:
                 blob.data = out.getvalue()
-    except zipfile.BadZipFile:
+    except Exception:  # left as is; the history scan that follows reports it
         pass
 PY
   (cd "$work/repo.git" && HOST_SCRUB_RULES="$work/rules.txt" "${FILTER_REPO[@]}" --force \
@@ -134,7 +141,7 @@ push)
     fi
   fi
   # Push to the URL: filter-repo removed the mirror's origin remote.
-  git -C "$work/repo.git" push --force "$url" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+  git -C "$work/repo.git" push --force -- "$url" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
   cat <<EOF
 
 Pushed. Still to do:
