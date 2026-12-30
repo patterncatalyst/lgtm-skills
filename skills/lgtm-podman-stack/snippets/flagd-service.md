@@ -15,13 +15,12 @@ flagd:
   volumes:
     - ./flags/config.yaml:/etc/flagd/config.yaml:Z
   command: start --uri file:/etc/flagd/config.yaml
-  healthcheck:
-    test: ["CMD", "wget", "-qO-", "http://localhost:8014/healthz"]
-    interval: 5s
-    timeout: 3s
-    retries: 12
-    start_period: 5s
 ```
+
+The image is `scratch`-based (only `/flagd-build`, no shell, `wget` or `curl`), so a
+container `healthcheck` cannot run. flagd serves probes on port 8014 (`/healthz`,
+`/readyz`); probe them from the host or from another container, for example
+`curl -sf http://localhost:8014/readyz` after publishing `8014:8014`.
 
 ## Sample flag configuration
 
