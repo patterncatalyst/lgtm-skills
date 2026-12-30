@@ -116,7 +116,7 @@ from testcontainers.postgres import PostgresContainer
 
 @pytest.fixture(scope="session")
 def postgres_container():
-    with PostgresContainer("postgres:18.6-alpine") as container:
+    with PostgresContainer("postgres:19.0-alpine") as container:
         yield container
 
 @pytest.fixture

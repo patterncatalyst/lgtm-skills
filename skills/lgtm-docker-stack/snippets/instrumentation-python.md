@@ -130,7 +130,7 @@ pip install testcontainers[postgres]
 from testcontainers.postgres import PostgresContainer
 
 def test_something():
-    with PostgresContainer("postgres:18.7-alpine") as postgres:
+    with PostgresContainer("postgres:19.0-alpine") as postgres:
         conn_url = postgres.get_connection_url()
         # run test logic against conn_url
 ```

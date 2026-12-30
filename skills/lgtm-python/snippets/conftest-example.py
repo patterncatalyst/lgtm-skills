@@ -28,7 +28,7 @@ def client() -> TestClient:
 @pytest.fixture(scope="session")
 def postgres_container():
     """Layer 2: a real Postgres instance for the test session."""
-    with PostgresContainer("postgres:18.6-alpine") as container:
+    with PostgresContainer("postgres:19.0-alpine") as container:
         yield container
 
 

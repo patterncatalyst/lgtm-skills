@@ -87,7 +87,7 @@ printf '  - Controller running in namespace %s, reconciling Cluster CRs\n' "$OPE
 printf '    in any namespace\n'
 printf '\n'
 printf 'Pin the Postgres image in the Cluster CR (spec.imageName), e.g.\n'
-printf '  ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie\n'
+printf '  ghcr.io/cloudnative-pg/postgresql:19.0-standard-trixie\n'
 printf 'Next: the {{PROJECT_NAME}} umbrella chart ships a Cluster CR in the\n'
 printf '{{PROJECT_NAME}} namespace (charts/{{PROJECT_NAME}}/charts/postgres/). The operator\n'
 printf 'will see it and provision the actual Postgres pods + services.\n'

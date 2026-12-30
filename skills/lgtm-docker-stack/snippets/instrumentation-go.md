@@ -212,7 +212,7 @@ import (
 
 func TestSomething(t *testing.T) {
     ctx := context.Background()
-    pgContainer, err := postgres.Run(ctx, "postgres:18.7-alpine",
+    pgContainer, err := postgres.Run(ctx, "postgres:19.0-alpine",
         postgres.WithDatabase("appdb"),
         postgres.WithUsername("appuser"),
         postgres.WithPassword("apppass"),
