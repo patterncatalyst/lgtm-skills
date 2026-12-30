@@ -61,7 +61,7 @@ Update the Subscription YAML (`channel`, `startingCSV`) and the matching
 
 | Image | Pinned | Re-check |
 |---|---|---|
-| JVM S2I builder | `registry.access.redhat.com/ubi10/openjdk-25:1.24-15` | `skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25` |
+| JVM S2I builder | `registry.access.redhat.com/ubi10/openjdk-25:1.24-47` | `skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25` |
 | Postgres | `registry.redhat.io/rhel10/postgresql-16:10.2-1791491499` | `skopeo list-tags docker://registry.redhat.io/rhel10/postgresql-16` (needs `skopeo login registry.redhat.io`); also look for a newer `rhel10/postgresql-NN` |
 | Mandrel builder | `quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25.0.4.1` | `skopeo list-tags docker://quay.io/quarkus/ubi10-quarkus-mandrel-builder-image`; match `native-sources/graalvm.version` |
 | Native runtime | `quay.io/quarkus/ubi10-quarkus-micro-image:2.0-2026-10-04` | `skopeo list-tags docker://quay.io/quarkus/ubi10-quarkus-micro-image` |
@@ -74,8 +74,8 @@ Update the Subscription YAML (`channel`, `startingCSV`) and the matching
 | Tool | Pinned | Note |
 |---|---|---|
 | JDK | 25 | SDKMAN (`lgtm-quarkus`) |
-| Maven | 3.9 | |
-| Quarkus | 3.40.1 | `quarkus.openshift.version` verified on 3.39.5; `quarkus.openshift.namespace` needed on 3.40 |
+| Maven | 3.10 | |
+| Quarkus | 3.40.2.1 | `quarkus.openshift.version` verified on 3.39.5; `quarkus.openshift.namespace` needed on 3.40 |
 
 ## UBI selection
 

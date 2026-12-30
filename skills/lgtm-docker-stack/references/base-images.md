@@ -42,8 +42,8 @@ Pin exact tags; find and confirm them with skopeo:
 
 ```bash
 skopeo list-tags docker://registry.access.redhat.com/ubi10/python-314-minimal
-skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-15
-skopeo inspect  docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-15
+skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47
+skopeo inspect  docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47
 ```
 
 A missing repo or tag in `list-tags` means that combination is not published
@@ -53,8 +53,8 @@ yet; move to step 2. Tags below were verified 2026-10-09; re-check before use.
 
 | Language | Base image | UBI | Notes |
 |----------|-----------|-----|-------|
-| Java 25 | `registry.access.redhat.com/ubi10/openjdk-25:1.24-15` | **10** | Default JDK, preferred builder; for Spring Boot / Quarkus / Camel fat-jars; fallback `ubi9/openjdk-25:1.24-3` |
-| Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15` | **10** | Smaller; no compiler; use for the final stage |
+| Java 25 | `registry.access.redhat.com/ubi10/openjdk-25:1.24-47` | **10** | Default JDK, preferred builder; for Spring Boot / Quarkus / Camel fat-jars; fallback `ubi9/openjdk-25:1.24-3` |
+| Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47` | **10** | Smaller; no compiler; use for the final stage |
 | Python 3.14 | `registry.access.redhat.com/ubi10/python-314-minimal:10.2-1791464217` | **10** | UBI 10 has `-minimal` Python only (no compiler); fallback `ubi9/python-314:9.8-1791466446` (full, s2i) |
 | Go (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377` | **10** | Multi-stage: build with `docker.io/library/golang:1.27.2`, copy binary |
 | .NET 10 (SDK) | `registry.access.redhat.com/ubi9/dotnet-100:9.8-1791421718` | 9 | No UBI 10 .NET image yet; SDK for build stage |
@@ -72,7 +72,7 @@ See `templates/Containerfile.multistage-ubi` for the full annotated version. Sum
 
 ```dockerfile
 # Build stage — full JDK + Maven
-FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-15 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-47 AS build
 WORKDIR /build
 COPY --chown=185 mvnw .
 COPY --chown=185 .mvn .mvn
@@ -82,7 +82,7 @@ COPY --chown=185 src ./src
 RUN ./mvnw -B -ntp package -DskipTests
 
 # Runtime stage — JRE only, non-root, smaller attack surface
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15 AS runtime
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47 AS runtime
 WORKDIR /deployments
 COPY --from=build --chown=185 /build/target/quarkus-app/ ./
 EXPOSE 8080

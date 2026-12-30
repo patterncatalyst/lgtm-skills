@@ -29,7 +29,7 @@ mvn -B -q -pl "$modules" -am package -DskipTests -Popenshift \
     -Dquarkus.container-image.build=true \
     -Dquarkus.container-image.tag=v1 \
     -Dquarkus.openshift.version=v1 \
-    -Dquarkus.openshift.base-jvm-image=registry.access.redhat.com/ubi10/openjdk-25:1.24-15 \
+    -Dquarkus.openshift.base-jvm-image=registry.access.redhat.com/ubi10/openjdk-25:1.24-47 \
     -Dquarkus.openshift.namespace=<project> \
     -Dquarkus.kubernetes.deploy=false
 ```
@@ -62,7 +62,7 @@ Five settings that matter:
   tag that carries the S2I labels (`io.openshift.s2i.scripts-url=image:///usr/libexec/s2i`):
   ```bash
   skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25
-  skopeo inspect docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-15 | jq '.Labels["io.openshift.s2i.scripts-url"]'
+  skopeo inspect docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47 | jq '.Labels["io.openshift.s2i.scripts-url"]'
   ```
   Fall back to `ubi9/openjdk-25` (same JDK) only if ubi10 lacks it. Never
   drop the JDK version to stay on a newer UBI.

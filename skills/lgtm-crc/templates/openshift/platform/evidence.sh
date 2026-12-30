@@ -8,7 +8,7 @@
 # trace) goes in the TODO hooks; the generic checks need no app knowledge.
 
 # Pinned image with curl for the out-of-mesh probe (same as the S2I base).
-PROBE_IMAGE="${PROBE_IMAGE:-registry.access.redhat.com/ubi10/openjdk-25:1.24-15}"
+PROBE_IMAGE="${PROBE_IMAGE:-registry.access.redhat.com/ubi10/openjdk-25:1.24-47}"
 
 mesh_on()   { oc get istio default >/dev/null 2>&1; }
 keda_on()   { [[ -n "$(oc get scaledobject -n "$NS" -o name 2>/dev/null)" ]]; }

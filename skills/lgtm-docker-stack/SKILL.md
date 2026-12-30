@@ -170,7 +170,7 @@ These are the architectural decisions that make the difference between a working
 
 - **Prefer Testcontainers/Dev Services for tests, compose for demos.** Tests that share a long-running compose stack become flaky and order-dependent. Testcontainers (and Quarkus Dev Services on top of it) give each test run its own disposable containers, torn down automatically by Ryuk. Reach for compose when you want something a human clicks through in a browser (Grafana) or a stack that outlives a single test run.
 
-- **UBI first for application images.** Multi-stage builds with a `registry.access.redhat.com/ubi10/openjdk-25:1.24-15` (or similar) builder stage and a slim `-runtime` final stage. Infrastructure services (Postgres, Kafka, Grafana/LGTM, Apicurio, Ollama) keep their upstream images. See `references/base-images.md`.
+- **UBI first for application images.** Multi-stage builds with a `registry.access.redhat.com/ubi10/openjdk-25:1.24-47` (or similar) builder stage and a slim `-runtime` final stage. Infrastructure services (Postgres, Kafka, Grafana/LGTM, Apicurio, Ollama) keep their upstream images. See `references/base-images.md`.
 
 - **BuildKit is on by default with `docker compose build` / `docker build` on current Docker — don't fight it.** Multi-stage builds benefit from BuildKit's parallel stage execution and better layer caching. If a host has BuildKit disabled (`DOCKER_BUILDKIT=0` set somewhere), multi-stage Containerfiles still work but lose the caching benefit.
 
