@@ -130,7 +130,7 @@ pip install testcontainers[postgres]
 from testcontainers.postgres import PostgresContainer
 
 def test_something():
-    with PostgresContainer("postgres:18.6-alpine") as postgres:
+    with PostgresContainer("postgres:18.7-alpine") as postgres:
         conn_url = postgres.get_connection_url()
         # run test logic against conn_url
 ```
@@ -141,7 +141,7 @@ prerequisites this needs.
 ## Containerfile
 
 ```dockerfile
-FROM registry.access.redhat.com/ubi10/python-314-minimal:10.2-1791464217  # fallback: ubi9/python-314
+FROM registry.access.redhat.com/ubi10/python-314-minimal:10.3-1797982954  # fallback: ubi9/python-314
 
 WORKDIR /opt/app-root/src
 COPY requirements.txt .

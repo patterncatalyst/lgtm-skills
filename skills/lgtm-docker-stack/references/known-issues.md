@@ -293,7 +293,7 @@ Verify: `curl -s -u admin:admin http://localhost:3000/api/datasources` lists our
 
 ### Debezium 3.7 is OOM-killed at 1 GB
 
-`quay.io/debezium/connect:3.7.0.Final` needs more than `mem_limit: 1g`. Use `mem_limit: 2g` with `HEAP_OPTS=-Xms256M -Xmx1G` so the heap stays inside the limit (see `compose-with-debezium.yaml`).
+`quay.io/debezium/connect:3.8.0.Final` needs more than `mem_limit: 1g`. Use `mem_limit: 2g` with `HEAP_OPTS=-Xms256M -Xmx1G` so the heap stays inside the limit (see `compose-with-debezium.yaml`).
 
 ### Apicurio Registry 3.3: health moved, rule violations are 400
 

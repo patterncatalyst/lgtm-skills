@@ -41,7 +41,7 @@ services:
 
   # ─── Redis ─────────────────────────────────────────────────────────────
   redis:
-    image: docker.io/library/redis:8.10.2-alpine
+    image: docker.io/library/redis:8.12.2-alpine
     container_name: redis
     ports:
       - "6379:6379"

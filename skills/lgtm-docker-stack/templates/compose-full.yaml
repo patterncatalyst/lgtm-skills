@@ -96,7 +96,7 @@ services:
 
   # ─── Postgres (profile: postgres) ───────────────────────────────────────
   postgres:
-    image: docker.io/library/postgres:18.6-alpine
+    image: docker.io/library/postgres:18.7-alpine
     container_name: postgres
     profiles: ["postgres"]
     ports:
@@ -125,7 +125,7 @@ services:
 
   # ─── Kafka, KRaft mode (profile: kafka) ─────────────────────────────────
   kafka:
-    image: docker.io/apache/kafka:4.3.1
+    image: docker.io/apache/kafka:4.4.0
     container_name: kafka
     profiles: ["kafka"]
     ports:
@@ -170,7 +170,7 @@ services:
   # APICURIO_STORAGE_KIND=sql and the APICURIO_STORAGE_SQL_KIND / datasource
   # envs, and add postgres to depends_on (requires the `postgres` profile too).
   apicurio:
-    image: docker.io/apicurio/apicurio-registry:3.3.3
+    image: docker.io/apicurio/apicurio-registry:3.4.1
     container_name: apicurio
     profiles: ["apicurio"]
     ports:

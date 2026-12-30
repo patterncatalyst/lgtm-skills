@@ -41,7 +41,7 @@ services:
 
   # ─── Postgres ───────────────────────────────────────────────────────────
   postgres:
-    image: docker.io/library/postgres:18.6-alpine
+    image: docker.io/library/postgres:18.7-alpine
     container_name: postgres
     ports:
       - "5432:5432"
@@ -69,7 +69,7 @@ services:
 
   # ─── Kafka ──────────────────────────────────────────────────────────────
   kafka:
-    image: docker.io/apache/kafka:4.3.1
+    image: docker.io/apache/kafka:4.4.0
     container_name: kafka
     ports:
       - "9092:9092"
@@ -109,7 +109,7 @@ services:
 
   # ─── Redis ─────────────────────────────────────────────────────────────
   redis:
-    image: docker.io/library/redis:8.10.2-alpine
+    image: docker.io/library/redis:8.12.2-alpine
     container_name: redis
     ports:
       - "6379:6379"

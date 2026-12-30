@@ -253,12 +253,12 @@ This is rarely worth it. The library handles edge cases (batching, retries, reso
 ## Containerfile (multi-stage)
 
 ```dockerfile
-FROM docker.io/library/gcc:14 AS build
+FROM docker.io/library/gcc:16.2 AS build
 WORKDIR /src
 COPY . .
 RUN cmake -B build -G Ninja && cmake --build build
 
-FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795
 COPY --from=build /src/build/server /app
 EXPOSE 8080
 CMD ["/app"]

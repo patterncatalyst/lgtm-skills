@@ -212,7 +212,7 @@ import (
 
 func TestSomething(t *testing.T) {
     ctx := context.Background()
-    pgContainer, err := postgres.Run(ctx, "postgres:18.6-alpine",
+    pgContainer, err := postgres.Run(ctx, "postgres:18.7-alpine",
         postgres.WithDatabase("appdb"),
         postgres.WithUsername("appuser"),
         postgres.WithPassword("apppass"),
@@ -231,7 +231,7 @@ Go's static binary makes this clean:
 
 ```dockerfile
 # Build
-FROM docker.io/library/golang:1.27.2 AS build
+FROM docker.io/library/golang:1.27.5 AS build
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN go mod download
@@ -239,7 +239,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -o app ./cmd/yourapp
 
 # Runtime
-FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795
 COPY --from=build /build/app /app
 EXPOSE 8080
 ENTRYPOINT ["/app"]

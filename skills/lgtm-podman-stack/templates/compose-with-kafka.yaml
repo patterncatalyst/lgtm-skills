@@ -43,7 +43,7 @@ services:
 
   # ─── Kafka (KRaft mode, single broker) ──────────────────────────────────
   kafka:
-    image: docker.io/apache/kafka:4.3.1
+    image: docker.io/apache/kafka:4.4.0
     container_name: kafka
     ports:
       - "9092:9092"   # PLAINTEXT for clients on host
