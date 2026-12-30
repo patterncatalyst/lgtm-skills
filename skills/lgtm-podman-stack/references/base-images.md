@@ -58,7 +58,7 @@ yet; move to step 2. Tags below were verified 2026-12-30; re-check before use.
 | Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47` | **10** | Smaller; no compiler; use for the final stage |
 | .NET 10 (SDK) | `registry.access.redhat.com/ubi9/dotnet-100:9.9-1798065975` | 9 | No UBI 10 .NET image yet; SDK for build stage |
 | .NET 10 (runtime) | `registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.9-1798034142` | 9 | ASP.NET Core runtime only |
-| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build with GCC 16 image, copy binary |
+| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build on `ubi10/ubi` with gcc-toolset-16, copy binary (a Debian `gcc` image builds against a newer libstdc++ than this runtime has) |
 | General minimal | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | ~30 MB, microdnf, good for compiled binaries |
 | General full | `registry.access.redhat.com/ubi10/ubi:10.3-1797916092` | **10** | ~200 MB, dnf, bash, more tooling |
 | General micro | `registry.access.redhat.com/ubi10/ubi-micro:10.3-1797495513` | **10** | Smallest; no package manager |
@@ -126,7 +126,9 @@ ENTRYPOINT ["dotnet", "MyApp.dll"]
 ### C++ (multi-stage)
 
 ```containerfile
-FROM docker.io/library/gcc:16.2 AS build
+FROM registry.access.redhat.com/ubi10/ubi:10.3-1797916092 AS build
+RUN dnf -y install gcc-toolset-16-gcc-c++ cmake ninja-build && dnf clean all
+ENV PATH=/opt/rh/gcc-toolset-16/root/usr/bin:$PATH
 WORKDIR /src
 COPY . .
 RUN cmake -B build -G Ninja && cmake --build build
@@ -141,12 +143,12 @@ CMD ["/app"]
 
 These infrastructure services use their vendor-provided images as-is:
 
-- `docker.io/grafana/otel-lgtm` — LGTM observability stack
-- `docker.io/library/postgres:18.7-alpine` — Postgres (from 18 the image keeps data under `/var/lib/postgresql/18/docker`: mount the volume at `/var/lib/postgresql`, not `/var/lib/postgresql/data`, which 18 refuses; healthchecks use `pg_isready -h 127.0.0.1`)
-- `docker.io/apache/kafka:4.4.0` — Kafka
-- `docker.io/library/redis:8.12.2-alpine` — Redis
-- `quay.io/debezium/connect:3.8.0.Final` — Debezium / Kafka Connect
-- `ghcr.io/open-feature/flagd:v0.20.0` — flagd
+- `docker.io/grafana/otel-lgtm`: LGTM observability stack
+- `docker.io/library/postgres:19.0-alpine`: Postgres (from 18 the image keeps data under a versioned directory, `/var/lib/postgresql/19/docker` for 19: mount the volume at `/var/lib/postgresql`, not `/var/lib/postgresql/data`, which 18 and later refuse; healthchecks use `pg_isready -h 127.0.0.1`)
+- `docker.io/apache/kafka:4.4.0`: Kafka
+- `docker.io/library/redis:8.12.2-alpine`: Redis
+- `quay.io/debezium/connect:3.8.0.Final`: Debezium / Kafka Connect
+- `ghcr.io/open-feature/flagd:v0.20.0`: flagd
 
 Kafka UI (a browser dashboard) is intentionally not included — this stack prefers CLI
 tooling, and Kafka is inspected with `kcat` (a host CLI tool, not a container image).

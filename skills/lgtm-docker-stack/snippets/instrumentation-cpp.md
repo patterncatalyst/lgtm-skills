@@ -253,7 +253,9 @@ This is rarely worth it. The library handles edge cases (batching, retries, reso
 ## Containerfile (multi-stage)
 
 ```dockerfile
-FROM docker.io/library/gcc:16.2 AS build
+FROM registry.access.redhat.com/ubi10/ubi:10.3-1797916092 AS build
+RUN dnf -y install gcc-toolset-16-gcc-c++ cmake ninja-build && dnf clean all
+ENV PATH=/opt/rh/gcc-toolset-16/root/usr/bin:$PATH
 WORKDIR /src
 COPY . .
 RUN cmake -B build -G Ninja && cmake --build build
