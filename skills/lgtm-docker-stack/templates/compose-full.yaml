@@ -38,7 +38,7 @@
 services:
   # ─── Observability backend (always on) ──────────────────────────────────
   lgtm:
-    image: docker.io/grafana/otel-lgtm:0.36.0
+    image: docker.io/grafana/otel-lgtm:0.44.0
     container_name: lgtm
     ports:
       - "3000:3000"      # Grafana UI
@@ -96,7 +96,7 @@ services:
 
   # ─── Postgres (profile: postgres) ───────────────────────────────────────
   postgres:
-    image: docker.io/library/postgres:18.7-alpine
+    image: docker.io/library/postgres:19.0-alpine
     container_name: postgres
     profiles: ["postgres"]
     ports:
@@ -176,7 +176,7 @@ services:
     ports:
       - "8081:8080"     # REST API + web console
     environment:
-      - APICURIO_STORAGE_KIND=mem
+      # No storage env: 3.x defaults to in-memory H2 (APICURIO_STORAGE_KIND=mem is rejected)
       # OTel: Apicurio is a Quarkus app, so it takes the same env vars
       - QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
       - QUARKUS_OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
@@ -192,7 +192,7 @@ services:
   # CPU-only by default. See references/known-issues.md for GPU passthrough
   # (Linux + NVIDIA Container Toolkit) and the Apple Silicon caveat.
   ollama:
-    image: docker.io/ollama/ollama:0.40.2
+    image: docker.io/ollama/ollama:0.40.26
     container_name: ollama
     profiles: ["ollama"]
     ports:
