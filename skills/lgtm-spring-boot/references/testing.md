@@ -59,6 +59,12 @@ class GreetingControllerTest {
 ### Pattern: full context test (`@SpringBootTest`)
 
 ```java
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.junit.jupiter.api.Test;
+
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 class GreetingApplicationTest {
@@ -103,6 +109,12 @@ class MetricsTest {
 ### Pattern: Actuator health check
 
 ```java
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.junit.jupiter.api.Test;
+
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 class HealthEndpointTest {
@@ -184,6 +196,14 @@ connection properties from the running container — no manual
 `@DynamicPropertySource` wiring needed.
 
 ```java
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
 @SpringBootTest
 @Testcontainers
 class OrderRepositoryIT {
@@ -191,7 +211,7 @@ class OrderRepositoryIT {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres =
-        new PostgreSQLContainer("postgres:18.7-alpine");
+        new PostgreSQLContainer("postgres:19.0-alpine");
 
     @Autowired
     OrderRepository orderRepository;
