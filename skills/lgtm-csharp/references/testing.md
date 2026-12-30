@@ -45,9 +45,9 @@ manage them centrally in `Directory.Packages.props`. See
 `snippets/ExampleTests.cs` for the test patterns.
 
 > The `dotnet new xunit` template still emits the xUnit **v2** package set (verified
-> with SDK 10.0.113 on 2026-10-29: it pins `xunit` 2.9.3). Convert to v3: reference
-> `xunit.v3` (4.0.2), `xunit.runner.visualstudio` (4.0.1), and
-> `Microsoft.NET.Test.Sdk` (18.11.0), then re-survey for newer stables at creation.
+> with SDK 10.0.x on 2026-10-29: it pins `xunit` 2.9.3). Convert to v3: reference
+> `xunit.v3` (4.0.4), `xunit.runner.visualstudio` (4.0.2), and
+> `Microsoft.NET.Test.Sdk` (18.13.0), then re-survey for newer stables at creation.
 
 ## Running tests
 

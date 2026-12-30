@@ -1,6 +1,6 @@
 ---
 name: lgtm-csharp
-description: Scaffold a .NET 10 / C# 14 project with full dev toolchain on Fedora, local tools only, no containers. dotnet CLI + NuGet (SDK 10.0.113, verified 2026-10-29), nullable reference types enabled, a shared Directory.Build.props, xUnit v3 + dotnet test, NSubstitute mocking, Roslyn analyzers + .editorconfig with warnings-as-errors, structured console and file logging for Claude, and a check-prereqs script. Use whenever starting a new .NET or C# project, setting up .NET dev prerequisites, or wiring up test infrastructure. Also triggers for "new .NET project", "new C# project", "set up dotnet", ".NET prerequisites", "C# testing setup", "xUnit setup", or any request combining .NET/C# with testing or logging scaffolding. The .NET/C# sibling of lgtm-quarkus, lgtm-spring-boot, and lgtm-python.
+description: Scaffold a .NET 10 / C# 14 project with full dev toolchain on Fedora, local tools only, no containers. dotnet CLI + NuGet (SDK 10.0.116, verified 2026-12-29), nullable reference types enabled, a shared Directory.Build.props, xUnit v3 + dotnet test, NSubstitute mocking, Roslyn analyzers + .editorconfig with warnings-as-errors, structured console and file logging for Claude, and a check-prereqs script. Use whenever starting a new .NET or C# project, setting up .NET dev prerequisites, or wiring up test infrastructure. Also triggers for "new .NET project", "new C# project", "set up dotnet", ".NET prerequisites", "C# testing setup", "xUnit setup", or any request combining .NET/C# with testing or logging scaffolding. The .NET/C# sibling of lgtm-quarkus, lgtm-spring-boot, and lgtm-python.
 ---
 
 # lgtm-csharp Skill
@@ -121,7 +121,7 @@ When invoked, do this in order:
   created and edited with `dotnet sln`.
 
 - **.NET 10 is the LTS line, supported to November 2028.** Pin the SDK exactly.
-  The current pin is **SDK 10.0.113, verified 2026-10-29**. Re-verify the newest
+  The current pin is **SDK 10.0.116, runtime 10.0.16, verified 2026-12-29**. Re-verify the newest
   10.0.x patch before each release and bump the pin, recording the date. Target
   `net10.0`. Do not target an older TFM to work around a tooling gap.
 

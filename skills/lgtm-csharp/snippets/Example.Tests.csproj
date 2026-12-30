@@ -23,12 +23,12 @@
 
   <ItemGroup>
     <!-- xUnit v3 (GA): the all-in-one test package.
-         Versions verified on .NET 10 SDK 10.0.113, 2026-10-29. Re-survey and bump to
+         Versions verified on .NET 10 SDK 10.0.116, 2026-12-29. Re-survey and bump to
          the latest stable at project creation. -->
-    <PackageReference Include="xunit.v3" Version="4.0.2" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
     <!-- Test-discovery adapter (IDE and MTP) -->
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
 
     <!-- Mocking: NSubstitute (no telemetry, no Setup/.Object).
          FakeItEasy is the named alternative. Not Moq (SponsorLink). -->
