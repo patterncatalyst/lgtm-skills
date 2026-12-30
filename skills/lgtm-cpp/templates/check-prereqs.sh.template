@@ -27,17 +27,17 @@ require clang++      "sudo dnf install -y clang"
 require clang-tidy   "sudo dnf install -y clang-tools-extra"
 require clang-format "sudo dnf install -y clang-tools-extra"
 require clangd       "sudo dnf install -y clang-tools-extra"
-require cmake        "sudo dnf install -y cmake (pin 4.4.5)"
+require cmake        "sudo dnf install -y cmake (pin 4.5.2)"
 require ninja        "sudo dnf install -y ninja-build"
 require conan        "pipx install conan==2.36.0"
 require git          "sudo dnf install -y git"
 
-# ── CMake version floor (>= 3.25 for presets v6; pin is 4.4.5) ────────────────
+# ── CMake version floor (>= 3.25 for presets v6; pin is 4.5.2) ────────────────
 if command -v cmake >/dev/null 2>&1; then
   cmake_ver="$(cmake --version | head -n1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)"
   cmake_major="${cmake_ver%%.*}"; rest="${cmake_ver#*.}"; cmake_minor="${rest%%.*}"
   if [ "$cmake_major" -lt 3 ] || { [ "$cmake_major" -eq 3 ] && [ "$cmake_minor" -lt 25 ]; }; then
-    fail "cmake $cmake_ver is below the 3.25 floor (install 4.4.5)"
+    fail "cmake $cmake_ver is below the 3.25 floor (install 4.5.2)"
   fi
 fi
 

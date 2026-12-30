@@ -21,7 +21,7 @@ securityContext:
 ```
 
 Images must tolerate an arbitrary UID with GID 0: the UBI OpenJDK images,
-the sclorg `rhel10/postgresql-16` image, Apicurio and Ollama (with `HOME` on
+the sclorg `rhel10/postgresql-18` image, Apicurio and Ollama (with `HOME` on
 a writable volume) do. Verify with the SCC annotation and the UID:
 
 ```bash

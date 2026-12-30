@@ -17,7 +17,7 @@ flagd:
   command: start --uri file:/etc/flagd/config.yaml
 ```
 
-The image is `scratch`-based (only `/flagd-build`, no shell, `wget` or `curl`), so a
+The image is a distroless static image (only `/flagd-build`, no shell, `wget` or `curl`), so a
 container `healthcheck` cannot run. flagd serves probes on port 8014 (`/healthz`,
 `/readyz`); probe them from the host or from another container, for example
 `curl -sf http://localhost:8014/readyz` after publishing `8014:8014`.

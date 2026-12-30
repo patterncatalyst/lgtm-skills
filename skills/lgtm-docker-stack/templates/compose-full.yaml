@@ -55,7 +55,7 @@ services:
       - ./otelcol/config.yaml:/otel-lgtm/otelcol-config.yaml:Z
       - ./grafana/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:Z
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/api/health"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -201,7 +201,7 @@ services:
       - ollama-data:/root/.ollama:Z
     mem_limit: 8g
     healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:11434/api/tags"]
+      test: ["CMD", "ollama", "list"]
       interval: 10s
       timeout: 5s
       retries: 12

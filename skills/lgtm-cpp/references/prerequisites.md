@@ -13,7 +13,7 @@ in `conanfile.py`; tool versions come from Fedora or the upstream project.
 |---|---|---|
 | Clang / LLVM | 23.1.x (latest upstream stable; Fedora provides a recent line via `dnf`) | 2026-10-30 |
 | clang tools | clang-tidy, clang-format, clangd (ship with the LLVM packages) | 2026-10-30 |
-| CMake | 4.4.5 | 2026-10-30 |
+| CMake | 4.5.2 | 2026-12-30 |
 | Ninja | latest Fedora (`ninja-build`) | 2026-10-30 |
 | Conan | 2.36.0 | 2026-12-30 |
 | C++ standard | C++23 (C++20 floor) | 2026-10-30 |
@@ -54,12 +54,12 @@ point CMake at it with `-DCMAKE_CXX_COMPILER=clang++` resolving to that install 
 
 ```bash
 sudo dnf install -y cmake ninja-build
-cmake --version          # pin is 4.4.5
+cmake --version          # pin is 4.5.2
 ninja --version
 ```
 
 If Fedora's CMake is older than the pin, install the newest from Kitware or via
-`pipx install cmake==4.4.5`, and prefer it on `PATH`.
+`pipx install cmake==4.5.2`, and prefer it on `PATH`.
 
 ## 3. Conan 2
 
