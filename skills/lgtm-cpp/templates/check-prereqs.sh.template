@@ -29,7 +29,7 @@ require clang-format "sudo dnf install -y clang-tools-extra"
 require clangd       "sudo dnf install -y clang-tools-extra"
 require cmake        "sudo dnf install -y cmake (pin 4.4.5)"
 require ninja        "sudo dnf install -y ninja-build"
-require conan        "pipx install conan==2.32.0"
+require conan        "pipx install conan==2.36.0"
 require git          "sudo dnf install -y git"
 
 # ── CMake version floor (>= 3.25 for presets v6; pin is 4.4.5) ────────────────
@@ -44,7 +44,7 @@ fi
 # ── Conan major version (needs Conan 2) ───────────────────────────────────────
 if command -v conan >/dev/null 2>&1; then
   conan_major="$(conan --version | grep -oE '[0-9]+' | head -n1 || echo 0)"
-  [ "$conan_major" -ge 2 ] || fail "conan major $conan_major, need 2 (pipx install conan==2.32.0)"
+  [ "$conan_major" -ge 2 ] || fail "conan major $conan_major, need 2 (pipx install conan==2.36.0)"
 fi
 
 echo

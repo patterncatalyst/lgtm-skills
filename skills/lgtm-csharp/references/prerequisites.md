@@ -6,7 +6,8 @@ There are no containers in this workflow. Install in this order.
 ## Version matrix (pinned, dated)
 
 Re-verify the newest 10.0.x patch before each release and bump the pin, recording
-the date next to it.
+the date next to it. The SDK pin is the 1xx feature band (10.0.116) to match the
+Red Hat UBI image; 10.0.405 is the newest band on Microsoft's channel.
 
 | Tool | Pin | Verified |
 |---|---|---|

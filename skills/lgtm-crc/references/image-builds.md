@@ -90,7 +90,7 @@ chart:
    `oc start-build --from-dir=<native-sources + Containerfile>`.
    The Containerfile (`templates/openshift/platform/native/Containerfile`)
    runs `native-image $(cat native-image.args)` in
-   `quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25.0.4.1` and
+   `quay.io/quarkus/ubi10-quarkus-mandrel-builder-image:jdk-25.0.5.1` and
    copies the runner onto `quay.io/quarkus/ubi10-quarkus-micro-image:2.0-2026-10-04`,
    owned `1001:0` with group-write so an arbitrary restricted-v2 UID can run it.
 3. **Deploy:** `deploy.sh --set native.enabled=true --set native.service=<svc>`.

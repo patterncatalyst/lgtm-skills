@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang clang-tidy cmake ninja-build
-          pipx install "conan==2.33.0"
+          pipx install "conan==2.36.0"
 
       - name: Cache Conan packages
         uses: actions/cache@v4
@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang llvm cmake ninja-build
-          pipx install "conan==2.33.0"
+          pipx install "conan==2.36.0"
 
       - name: Detect a Conan profile
         run: conan profile detect --force
