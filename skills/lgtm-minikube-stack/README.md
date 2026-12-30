@@ -76,7 +76,7 @@ project/
 │   ├── bootstrap.sh                  ← orchestrator, ten tiers, opt-in flags
 │   ├── setup-profile.sh              ← preflight + minikube start
 │   ├── setup-istio.sh
-│   ├── setup-keda.sh                 ← KEDA 2.21.0 + HTTP add-on 0.16.0
+│   ├── setup-keda.sh                 ← KEDA 2.21.2 + HTTP add-on 0.16.0
 │   ├── setup-kafka-operator.sh       ← Strimzi
 │   ├── setup-postgres-operator.sh    ← CloudNativePG
 │   ├── setup-lgtm.sh                 ← Loki + Grafana + Tempo + Mimir + Collector
@@ -128,10 +128,10 @@ project/
   `interceptor.readinessTimeout=180s` (this replaces
   `interceptor.replicas.waitTimeout`). `HTTPScaledObject` still works; upstream
   deprecates it in favor of `InterceptorRoute`.
-- **Versions are the newest stable, checked upstream** (Kubernetes v1.37.1,
-  Istio 1.31.2, Strimzi 1.3.0, ...). See `references/versions.md` for the pin
+- **Versions are the newest stable, checked upstream** (Kubernetes v1.37.4,
+  Istio 1.32.2, Strimzi 1.4.0, ...). See `references/versions.md` for the pin
   table and how to re-check.
-- **Istio 1.29+ (pinned 1.31.2) uses native sidecars.** `istio-proxy` injects as an
+- **Istio 1.29+ (pinned 1.32.2) uses native sidecars.** `istio-proxy` injects as an
   `initContainer` with `restartPolicy: Always`, not a regular container. A
   meshed pod still reports `2/2`. Membership checks must look at
   `.spec.initContainers`.

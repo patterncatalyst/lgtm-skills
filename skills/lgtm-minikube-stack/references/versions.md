@@ -50,35 +50,38 @@ Kubernetes range (Istio supported-releases page, Strimzi release notes, KEDA
 compatibility table, CNPG supported releases, minikube release notes). Use the
 latest stable release; step back only for a component that fails on it.
 
-## Pin table (surveyed 2026-10-17)
+## Pin table (surveyed 2026-12-29)
 
 | Component | Pin | Where | Notes |
 |---|---|---|---|
-| minikube | v1.39.0 (floor; latest stable, 2026-09-02) | `setup-profile.sh` check | v1.39.0 adds Kubernetes 1.36 and 1.37 support (its default is v1.37.0) |
-| Kubernetes | v1.37.1 | `setup-profile.sh` `--kubernetes-version` | override with `KUBERNETES_VERSION` |
-| kubectl | 1.37.1 | host | within one minor of the cluster |
-| helm | 4.3.1 (3.13+ works; 3.22.1 is the newest 3.x) | host | |
-| Istio | 1.31.2 | `setup-istio.sh` `ISTIO_VERSION` | istioctl must match; Kiali comes from the 1.31 addon manifest; the supported-releases table lists Kubernetes 1.32-1.37 for 1.31 |
-| KEDA | 2.21.0 | `setup-keda.sh` | chart 2.21.0 |
-| KEDA HTTP add-on | 0.16.0 | `setup-keda.sh` | `interceptor.readinessTimeout` replaces `interceptor.replicas.waitTimeout`; see known-issues Issue 5 |
-| Strimzi | 1.3.0 | `setup-kafka-operator.sh` | v1 CRDs only; Kafka 4.3.1 default; release notes require Kubernetes 1.32+ |
-| CloudNativePG | chart 0.29.1 (operator 1.30.1) | `setup-postgres-operator.sh` | Cluster `imageName: ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie` |
-| Apicurio Registry | 3.3.3 | `setup-apicurio.sh` | |
-| OpenMetadata | chart 2.0.5 (server and dependencies) | `setup-openmetadata.sh` | server chart: no removed keys vs 1.12.8; dependencies chart: Airflow keys reworked (unused here, Airflow off), new `fuseki` (off by default) |
-| OpenSearch (OpenMetadata dependency) | 3.4.0, held back (latest is 3.9.0) | `setup-openmetadata.sh` (`OPENSEARCH_TAG`) | the chart's 3.5.0 rejects OpenMetadata 2.0.5's `X-Request-Id`; every index write returns HTTP 500. 3.4.0 verified live 2026-10-09. OpenMetadata 2.0.5 is still the newest release and its notes do not mention the fix: re-verify live |
-| Grafana | chart 14.0.1 (Grafana 13.2.4) | `setup-lgtm.sh`, repo `grafana-community` | `sidecar.*.labelValue` must be a string (`--set-string`) |
-| Loki | chart 18.17.0 (Loki 3.7.8) | `setup-lgtm.sh`, repo `grafana-community` | `deploymentMode=Monolithic` (SingleBinary is the deprecated name) |
-| Tempo | chart 3.2.0 (Tempo 3.1.0) | `setup-lgtm.sh`, repo `grafana-community` | Tempo 3 removed the ingester (live-store, backend-scheduler/worker); the chart renders it |
-| Mimir | `grafana/mimir-distributed` 6.2.1 (Mimir 3.2.1) | `setup-lgtm.sh` | lean values: ingest storage off, one replica each, filesystem; Service is `mimir-gateway` (was `mimir-nginx`) |
-| OTel Collector | chart 0.176.0, image `otel/opentelemetry-collector-contrib:0.162.0` | `setup-lgtm.sh` | tag pinned to the chart's appVersion; Service name forced to `otel-collector` |
-| Redis | 8.10.2-alpine | `setup-redis.sh` | |
+| minikube | v1.39.0 (floor; latest stable, 2026-09-02) | `setup-profile.sh` check | supports Kubernetes up to 1.37 (default v1.37.0) |
+| Kubernetes | v1.37.4 | `setup-profile.sh` `--kubernetes-version` | override with `KUBERNETES_VERSION`. v1.38.0 (2026-12-16) is out but minikube 1.39.0 does not list it: hold, re-check at the next minikube release |
+| kubectl | 1.37.4 | host | within one minor of the cluster |
+| helm | 4.3.3 (3.13+ works) | host | |
+| Istio | 1.32.2 | `setup-istio.sh` `ISTIO_VERSION` | istioctl must match; Kiali comes from the 1.32 addon manifest; the supported-releases table lists Kubernetes 1.33-1.37 for 1.32 |
+| KEDA | 2.21.2 | `setup-keda.sh` | chart 2.21.2 |
+| KEDA HTTP add-on | 0.16.0 (chart; app 0.16.1) | `setup-keda.sh` | newest chart is 0.16.0; `interceptor.readinessTimeout` replaces `interceptor.replicas.waitTimeout`; see known-issues Issue 5 |
+| Strimzi | 1.4.0 | `setup-kafka-operator.sh` | v1 CRDs only; Kafka 4.4.0 default (4.3.x also supported); Kubernetes 1.32+ |
+| CloudNativePG | chart 0.30.0 (operator 1.31.0) | `setup-postgres-operator.sh` | Cluster `imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie` |
+| Apicurio Registry | 3.3.7 | `setup-apicurio.sh` | |
+| OpenMetadata | chart 2.1.2 (server and dependencies) | `setup-openmetadata.sh` | not re-rendered against the 2.0.5 values; check the chart's value changes before use |
+| OpenSearch (OpenMetadata dependency) | 3.4.0, held back (latest is 3.10.1; the 2.1.2 dependencies chart ships the 3.11.0 chart) | `setup-openmetadata.sh` (`OPENSEARCH_TAG`) | hold carried over from 2.0.5: the chart's 3.5.0 rejected OpenMetadata 2.0.5's `X-Request-Id`; every index write returned HTTP 500. Not re-tested against OpenMetadata 2.1.2: try dropping the hold with a live run |
+| Grafana | chart 15.7.1 (Grafana 13.4.1) | `setup-lgtm.sh`, repo `grafana-community` | `sidecar.*.labelValue` must be a string (`--set-string`) |
+| Loki | chart 22.8.1 (Loki 3.7.11) | `setup-lgtm.sh`, repo `grafana-community` | `deploymentMode=Monolithic`; the chart schema rejects unknown top-level keys, so `minio.enabled` was removed |
+| Tempo | chart 3.2.2 (Tempo 3.1.2) | `setup-lgtm.sh`, repo `grafana-community` | Tempo 3 removed the ingester (live-store, backend-scheduler/worker); the chart renders it |
+| Mimir | `grafana/mimir-distributed` 6.2.4 (Mimir 3.2.8) | `setup-lgtm.sh` | lean values: ingest storage off, one replica each, filesystem; Service is `mimir-gateway` (was `mimir-nginx`) |
+| OTel Collector | chart 0.185.0, image `otel/opentelemetry-collector-contrib:0.167.0` | `setup-lgtm.sh` | tag pinned to the chart's appVersion; Service name forced to `otel-collector` |
+| Redis | 8.12.2-alpine | `setup-redis.sh` | |
 
-Deliberate holds: OpenSearch 3.4.0 only (see the row above; latest 3.9.0).
-Nothing else is held. The Collector image 0.163.1 exists but chart 0.176.0
-targets 0.162.0; the chart and image move together. Mimir 3.2.2 exists but
-chart 6.2.1 (the newest) ships 3.2.1.
+Deliberate holds: OpenSearch 3.4.0 (see the row above); Kubernetes v1.37.4
+rather than v1.38.0 (minikube 1.39.0 support). Survey 2026-12-29 verified only
+that every chart and image tag exists and that Loki 22.8.1, Tempo 3.2.2,
+Grafana 15.7.1, Mimir 6.2.4 and Collector 0.185.0 render with the skill's
+values (`helm template`: same Service names as before). The pins below the
+"Verified live 2026-10-17" heading were run live on the October pins, not on
+these; re-run `bootstrap.sh` on an empty profile before trusting this table.
 
-Kubernetes 1.37 status per component (2026-10-17): listed - Istio 1.31
+Kubernetes 1.37 status per component (2026-10-17, older pins): listed - Istio 1.31
 (supported 1.32-1.37), minikube 1.39.0, Strimzi 1.3.0 (1.32+ with no upper
 bound); not yet listed - KEDA 2.21 (tested v1.34-v1.36), CloudNativePG 1.30
 (supported 1.34-1.36; 1.37 "tested, but not supported"); no stated matrix
@@ -86,7 +89,7 @@ bound); not yet listed - KEDA 2.21 (tested v1.34-v1.36), CloudNativePG 1.30
 Collector, Apicurio, OpenMetadata, Redis. A matrix that has not caught up is
 not an incompatibility; those rows are promoted and verified live.
 
-**Verified live 2026-10-17** on profile `lgtm-pin-check` (minikube v1.39.0, Docker
+**Verified live 2026-10-17** (October pins, superseded by the table above) on profile `lgtm-pin-check` (minikube v1.39.0, Docker
 Engine, docker driver, containerd 2.3.4, Kubernetes v1.37.1, 10g RAM / 6 CPUs;
 single `bootstrap.sh` run from the substituted templates, 390 s from empty
 profile to LGTM installed; Kiali, Redis, Apicurio, OpenMetadata off):
