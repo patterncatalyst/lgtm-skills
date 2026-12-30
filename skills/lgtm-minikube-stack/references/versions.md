@@ -33,11 +33,11 @@ helm search repo grafana/mimir-distributed --versions | head -3
 curl -s https://kedacore.github.io/charts/index.yaml | grep -m3 'version:'   # or any repo's index.yaml
 
 # OCI charts
-helm show chart oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.3.0
+helm show chart oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0
 
 # Container tags
 skopeo list-tags docker://docker.io/library/redis | grep '^8\.'
-skopeo inspect --no-tags docker://docker.io/otel/opentelemetry-collector-contrib:0.162.0
+skopeo inspect --no-tags docker://docker.io/otel/opentelemetry-collector-contrib:0.167.0
 
 # Before bumping a chart: diff its values and render it with the skill's values
 helm show values <repo>/<chart> --version <new> > new.yaml
@@ -55,7 +55,7 @@ latest stable release; step back only for a component that fails on it.
 | Component | Pin | Where | Notes |
 |---|---|---|---|
 | minikube | v1.39.0 (floor; latest stable, 2026-09-02) | `setup-profile.sh` check | supports Kubernetes up to 1.37 (default v1.37.0) |
-| Kubernetes | v1.37.4 | `setup-profile.sh` `--kubernetes-version` | override with `KUBERNETES_VERSION`. v1.38.0 (2026-12-16) is out but minikube 1.39.0 does not list it: hold, re-check at the next minikube release |
+| Kubernetes | v1.37.4 | `setup-profile.sh` `--kubernetes-version` | override with `KUBERNETES_VERSION`. Held at v1.37.4 pending a live bootstrap on v1.38.0 (2026-12-16): Istio 1.32 does not list 1.38 and minikube v1.39.0 defaults to 1.37. The next live run tries v1.38.x first and records the result |
 | kubectl | 1.37.4 | host | within one minor of the cluster |
 | helm | 4.3.3 (3.13+ works) | host | |
 | Istio | 1.32.2 | `setup-istio.sh` `ISTIO_VERSION` | istioctl must match; Kiali comes from the 1.32 addon manifest; the supported-releases table lists Kubernetes 1.33-1.37 for 1.32 |
@@ -63,7 +63,7 @@ latest stable release; step back only for a component that fails on it.
 | KEDA HTTP add-on | 0.16.0 (chart; app 0.16.1) | `setup-keda.sh` | newest chart is 0.16.0; `interceptor.readinessTimeout` replaces `interceptor.replicas.waitTimeout`; see known-issues Issue 5 |
 | Strimzi | 1.4.0 | `setup-kafka-operator.sh` | v1 CRDs only; Kafka 4.4.0 default (4.3.x also supported); Kubernetes 1.32+ |
 | CloudNativePG | chart 0.30.0 (operator 1.31.0) | `setup-postgres-operator.sh` | Cluster `imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie` |
-| Apicurio Registry | 3.3.7 | `setup-apicurio.sh` | |
+| Apicurio Registry | 3.4.1 | `setup-apicurio.sh` | in-memory storage, so the 3.4 SQL schema upgrade (v115) and the removed 3.3 GitOps properties do not apply; management port 9000 health unchanged (3.4.1 application.properties); 3.4.1 fixes CVE-2026-133354 (operator only); not run live |
 | OpenMetadata | chart 2.1.2 (server and dependencies) | `setup-openmetadata.sh` | not re-rendered against the 2.0.5 values; check the chart's value changes before use |
 | OpenSearch (OpenMetadata dependency) | 3.4.0, held back (latest is 3.10.1; the 2.1.2 dependencies chart ships the 3.11.0 chart) | `setup-openmetadata.sh` (`OPENSEARCH_TAG`) | hold carried over from 2.0.5: the chart's 3.5.0 rejected OpenMetadata 2.0.5's `X-Request-Id`; every index write returned HTTP 500. Not re-tested against OpenMetadata 2.1.2: try dropping the hold with a live run |
 | Grafana | chart 15.7.1 (Grafana 13.4.1) | `setup-lgtm.sh`, repo `grafana-community` | `sidecar.*.labelValue` must be a string (`--set-string`) |
@@ -74,7 +74,9 @@ latest stable release; step back only for a component that fails on it.
 | Redis | 8.12.2-alpine | `setup-redis.sh` | |
 
 Deliberate holds: OpenSearch 3.4.0 (see the row above); Kubernetes v1.37.4
-rather than v1.38.0 (minikube 1.39.0 support). Survey 2026-12-29 verified only
+rather than v1.38.0, pending a live bootstrap on v1.38.0 (risk: Istio 1.32 does
+not list 1.38 and minikube v1.39.0 defaults to 1.37; the next live run tries
+v1.38.x first and records the result). Survey 2026-12-29 verified only
 that every chart and image tag exists and that Loki 22.8.1, Tempo 3.2.2,
 Grafana 15.7.1, Mimir 6.2.4 and Collector 0.185.0 render with the skill's
 values (`helm template`: same Service names as before). The pins below the

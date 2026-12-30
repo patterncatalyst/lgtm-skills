@@ -57,7 +57,7 @@ be resumed by re-invoking the same command.
 
 ## Verified configuration
 
-- **Host:** Fedora 44 with Docker Engine (docker-ce, context `default`); minikube v1.39.0 with `--driver=docker --container-runtime=containerd`, Kubernetes v1.37.1
+- **Host:** Fedora 44 with Docker Engine (docker-ce, context `default`); minikube v1.39.0 with `--driver=docker --container-runtime=containerd`, Kubernetes v1.37.4 (last live run: v1.37.1)
 - **Memory:** 64 GB RAM (the cluster uses 24 GB; rest is host headroom)
 - **Disk:** 1 TB total, ≥30 GB free for the image cache and PVs
 - **Kernel:** `fs.inotify.max_user_instances ≥ 256` (preflight checks this)

@@ -46,7 +46,7 @@ skopeo inspect  docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47
 ```
 
 A missing repo or tag in `list-tags` means that combination is not published
-yet; move to step 2. Tags below were verified 2026-10-09; re-check before use.
+yet; move to step 2. Tags below were verified 2026-12-30; re-check before use.
 
 ## Images by language
 
@@ -58,7 +58,7 @@ yet; move to step 2. Tags below were verified 2026-10-09; re-check before use.
 | Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47` | **10** | Smaller; no compiler; use for the final stage |
 | .NET 10 (SDK) | `registry.access.redhat.com/ubi9/dotnet-100:9.9-1798065975` | 9 | No UBI 10 .NET image yet; SDK for build stage |
 | .NET 10 (runtime) | `registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.9-1798034142` | 9 | ASP.NET Core runtime only |
-| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build with GCC 14 image, copy binary |
+| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build with GCC 16 image, copy binary |
 | General minimal | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | ~30 MB, microdnf, good for compiled binaries |
 | General full | `registry.access.redhat.com/ubi10/ubi:10.3-1797916092` | **10** | ~200 MB, dnf, bash, more tooling |
 | General micro | `registry.access.redhat.com/ubi10/ubi-micro:10.3-1797495513` | **10** | Smallest; no package manager |
@@ -126,7 +126,7 @@ ENTRYPOINT ["dotnet", "MyApp.dll"]
 ### C++ (multi-stage)
 
 ```containerfile
-FROM docker.io/library/gcc:14.4 AS build
+FROM docker.io/library/gcc:16.2 AS build
 WORKDIR /src
 COPY . .
 RUN cmake -B build -G Ninja && cmake --build build
