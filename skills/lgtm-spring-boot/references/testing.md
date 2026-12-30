@@ -53,21 +53,23 @@ class GreetingControllerTest {
 
 ```java
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class GreetingApplicationTest {
 
     @Autowired
-    TestRestTemplate restTemplate;
+    RestTestClient client;
 
     @Test
     void helloEndpointReturnsGreeting() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/hello", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).isEqualTo("Hello");
+        client.get().uri("/hello").exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class).isEqualTo("Hello");
     }
 }
 ```
 
-For reactive stacks, swap `TestRestTemplate` for `WebTestClient`.
+`TestRestTemplate` and `RestTemplate` are deprecated in Boot 4.2; use `RestTestClient`
+in tests and `RestClient` in application code. For reactive stacks, use `WebTestClient`.
 
 ### Pattern: Micrometer metric assertion
 
@@ -95,16 +97,17 @@ class MetricsTest {
 
 ```java
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class HealthEndpointTest {
 
     @Autowired
-    TestRestTemplate restTemplate;
+    RestTestClient client;
 
     @Test
     void actuatorHealthReportsUp() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("\"status\":\"UP\"");
+        client.get().uri("/actuator/health").exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class).value(body -> assertThat(body).contains("\"status\":\"UP\""));
     }
 }
 ```

@@ -1,6 +1,6 @@
 # OpenTelemetry + Micrometer on Spring Boot 4.x
 
-Verified against **Spring Boot 4.1.1 + Java 25** on a Grafana LGTM stack.
+Verified against **Spring Boot 4.2.1 + Java 25** on a Grafana LGTM stack.
 
 ## Use the OpenTelemetry Java agent, not the Spring Boot starter
 
@@ -24,7 +24,8 @@ context and baggage. Configure it with the standard env the stack already sets
 
 Bundle the agent jar into the image at build time via the
 `maven-dependency-plugin` (pinned coordinates) rather than `curl`-ing it in the
-Containerfile.
+Containerfile. Pin `io.opentelemetry.javaagent:opentelemetry-javaagent:2.34.0`
+(latest release, checked 2026-12-29).
 
 - Metrics + exemplars: add Micrometer for application meters; the agent exports
   them over OTLP, and exemplars link histogram buckets to trace IDs.

@@ -34,7 +34,7 @@ The CLI above covers the same ground without adding a server.
 ## Building an MCP server FROM a Spring app (different thing)
 
 Spring AI's MCP Server Boot Starters (`@McpTool`/`@McpResource`, Streamable-HTTP
-transport; Spring AI 2.0 + Spring Boot 4.1) let a Spring application *expose
+transport; Spring AI 2.0 + Spring Boot 4.x) let a Spring application *expose
 itself* as an MCP server. That is for publishing your service to AI clients, not
 for assisting Spring Boot development. Reach for it only when a service needs to
 offer MCP tools, not as part of the dev toolchain.
