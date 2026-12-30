@@ -15,7 +15,7 @@ sdk version
 ## 2. JDK 25 (Temurin)
 
 JDK 25 Temurin for both development and compile target (`maven.compiler.release=25`).
-Container images use `ubi10/openjdk-25-runtime` (OpenJDK 25.0.3 LTS, Red Hat build).
+Container images use `ubi10/openjdk-25-runtime` (OpenJDK 25.0.5 LTS, Red Hat build).
 
 ```bash
 sdk install java 25-tem
@@ -41,11 +41,11 @@ Set in Containerfile via `JAVA_OPTS_APPEND` or in `application.properties`:
 quarkus.jvm.args=-XX:+UseShenandoahGC
 ```
 
-## 3. Maven 3.9
+## 3. Maven 3.10
 
 ```bash
-sdk install maven 3.9.9
-mvn -version    # should show 3.9.9
+sdk install maven 3.10.3
+mvn -version    # should show 3.10.3
 ```
 
 ## 4. JBang
