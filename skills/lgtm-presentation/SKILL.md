@@ -48,7 +48,7 @@ brand — or "the same look as the last deck" — this is the skill.
 ## Prerequisites
 
 - **Node.js** (newest LTS line, 26.15.1 "Lithium" at the 2026-12-29 check) with
-  **pptxgenjs** 4.0.1. If offline it's often already global — run with
+  **pptxgenjs** 4.0.1. If offline it is often already global; run with
   `export NODE_PATH=$(npm root -g)` so `require("pptxgenjs")` resolves; else
   `npm install pptxgenjs@4.0.1`.
 - **Python 3** with **python-docx** 1.2.0 (`pip install python-docx==1.2.0`) for DOCX
