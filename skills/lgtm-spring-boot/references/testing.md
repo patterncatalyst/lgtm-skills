@@ -25,6 +25,13 @@ Multi-layer test strategy for Spring Boot projects.
     <artifactId>spring-boot-starter-test</artifactId>
     <scope>test</scope>
 </dependency>
+<!-- RestTestClient and @AutoConfigureRestTestClient live in
+     spring-boot-resttestclient, which this starter brings in -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc-test</artifactId>
+    <scope>test</scope>
+</dependency>
 ```
 
 `spring-boot-starter-test` pulls in JUnit Jupiter, Spring Test, AssertJ,
@@ -119,17 +126,17 @@ class HealthEndpointTest {
 ```xml
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>junit-jupiter</artifactId>
+    <artifactId>testcontainers-junit-jupiter</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>postgresql</artifactId>
+    <artifactId>testcontainers-postgresql</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>kafka</artifactId>
+    <artifactId>testcontainers-kafka</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
@@ -139,22 +146,11 @@ class HealthEndpointTest {
 </dependency>
 ```
 
-Add to `dependencyManagement` (Testcontainers is not covered by
-`spring-boot-dependencies`):
-
-```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-bom</artifactId>
-            <version>1.20.4</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
-```
+Versions are managed: `spring-boot-dependencies` 4.2.1 imports
+`testcontainers-bom` 2.0.5, so no explicit BOM import is needed. Testcontainers
+2.x prefixes module artifact ids with `testcontainers-` and moved the container
+classes into per-module packages (`org.testcontainers.postgresql.PostgreSQLContainer`,
+`org.testcontainers.kafka.KafkaContainer`).
 
 ### Maven plugin config
 
@@ -194,8 +190,8 @@ class OrderRepositoryIT {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:18.6-alpine");
+    static PostgreSQLContainer postgres =
+        new PostgreSQLContainer("postgres:18.7-alpine");
 
     @Autowired
     OrderRepository orderRepository;

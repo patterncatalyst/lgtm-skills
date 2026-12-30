@@ -148,8 +148,8 @@ When invoked, do this in order:
   Maven Central's `<latest>`/`<release>` metadata can point at a prerelease
   (e.g. `4.2.0-RC1`), so check the version list. Spring Boot's parent POM
   pins most transitive versions; where a dependency sits outside the parent
-  BOM (e.g. Testcontainers modules not covered by `spring-boot-dependencies`),
-  pin it explicitly via the relevant BOM import.
+  BOM, pin it explicitly via the relevant BOM import (Testcontainers is
+  managed by Boot 4.2.1 at 2.0.5, so it needs none).
 
 - **Pin versions in SDKMAN installs.** `sdk install java 25-tem` not
   `sdk install java`. Reproducible toolchains prevent "works on my machine."
