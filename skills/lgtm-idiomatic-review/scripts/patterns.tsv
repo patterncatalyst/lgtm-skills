@@ -62,7 +62,7 @@ ban	c	sun.misc.Signal handler (use graceful shutdown + lifecycle hooks)	\bsun\.m
 ban	c	javax.* Jakarta EE import (Jakarta EE 11 uses jakarta.*)	^import javax\.(persistence|servlet|validation|ws\.rs|inject|transaction|annotation\.(PostConstruct|PreDestroy))\b	java
 ban	c	Jackson 2 databind/core import in Spring code (Boot 4 uses tools.jackson)	^import (static )?com\.fasterxml\.jackson\.(databind|core|datatype|dataformat)\b	java	org\.springframework\.
 ban	c	WebSecurityConfigurerAdapter (removed; declare a SecurityFilterChain bean)	\bWebSecurityConfigurerAdapter\b	java
-ban	c	RestTemplate (deprecated in Framework 7; use RestClient)	\bnew RestTemplate\(|\bRestTemplateBuilder\b	java
+ban	c	RestTemplate / TestRestTemplate (deprecated in Framework 7 / Boot 4.2; use RestClient / RestTestClient)	\bnew RestTemplate\(|\bRestTemplateBuilder\b|\bTestRestTemplate\b	java
 watch	c	hand-written health endpoint in Spring (use Actuator probes)	@(Get|Request)Mapping\(\s*(value\s*=\s*|path\s*=\s*)?"/(healthz|readyz|livez|health|ready|live)"	java
 watch	c	JdbcTemplate (prefer a Spring Data repository, or JdbcClient for SQL-shaped work)	\bJdbcTemplate\b	java	org\.springframework\.
 watch	c	System.getenv / System.getProperty (use typed config)	\bSystem\.get(env|Property)\(	java
