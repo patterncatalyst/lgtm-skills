@@ -76,7 +76,7 @@ Scaffold a .NET 10 / C# 14 project with full dev toolchain on Fedora, local tool
 
 Generate clean, consistent technical diagrams as paired files (a themed SVG to embed or commit, plus an editable .excalidraw source) from a short Python spec of boxes, arrows, labels, Enterprise Integration Patterns (Hohpe & Woolf) icons, and C4 model elements (person, software system, container, data store, queue, component, boundaries, deployment nodes, labelled relationships, auto key). Use this whenever you need a repeatable architecture diagram, flowchart, pipeline, sequence/lifecycle figure, layered/system diagram, EIP / messaging / integration-pattern figure (message, channel, router, translator, filter, splitter, aggregator, enricher, endpoint), C4 System Context / Container / Component / Dynamic / Deployment diagram, or "Figure N" for documentation, a tutorial, a README, or a slide, especially when diagrams must look uniform across a set, follow a house style (warm amber accent on Red Hat fonts), and ship as real files with an editable source rather than a one-off inline picture. Reach for it on "make a diagram of…", "draw the architecture/flow", "a figure showing…", "use the integration symbols", "make it C4", "container diagram", "deployment diagram", or any request to produce diagram assets on disk.
 
-**Bundled:** `.ruff_cache/`, `scripts/`
+**Bundled:** `scripts/`
 
 ### `lgtm-docker-stack`
 
