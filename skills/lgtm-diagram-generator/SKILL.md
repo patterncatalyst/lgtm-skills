@@ -1,6 +1,6 @@
 ---
 name: lgtm-diagram-generator
-description: Generate clean, consistent technical diagrams as paired files (a themed SVG to embed or commit, plus an editable .excalidraw source) from a short Python spec of boxes, arrows, labels, and Enterprise Integration Patterns (Hohpe & Woolf) icons. Use this whenever you need a repeatable architecture diagram, flowchart, pipeline, sequence/lifecycle figure, layered/system diagram, EIP / messaging / integration-pattern figure (message, channel, router, translator, filter, splitter, aggregator, enricher, endpoint), or "Figure N" for documentation, a tutorial, a README, or a slide, especially when diagrams must look uniform across a set, follow a house style (warm amber accent on Red Hat fonts), and ship as real files with an editable source rather than a one-off inline picture. Reach for it on "make a diagram of…", "draw the architecture/flow", "a figure showing…", "use the integration symbols", or any request to produce diagram assets on disk.
+description: Generate clean, consistent technical diagrams as paired files (a themed SVG to embed or commit, plus an editable .excalidraw source) from a short Python spec of boxes, arrows, labels, Enterprise Integration Patterns (Hohpe & Woolf) icons, and C4 model elements (person, software system, container, data store, queue, component, boundaries, deployment nodes, labelled relationships, auto key). Use this whenever you need a repeatable architecture diagram, flowchart, pipeline, sequence/lifecycle figure, layered/system diagram, EIP / messaging / integration-pattern figure (message, channel, router, translator, filter, splitter, aggregator, enricher, endpoint), C4 System Context / Container / Component / Dynamic / Deployment diagram, or "Figure N" for documentation, a tutorial, a README, or a slide, especially when diagrams must look uniform across a set, follow a house style (warm amber accent on Red Hat fonts), and ship as real files with an editable source rather than a one-off inline picture. Reach for it on "make a diagram of…", "draw the architecture/flow", "a figure showing…", "use the integration symbols", "make it C4", "container diagram", "deployment diagram", or any request to produce diagram assets on disk.
 ---
 
 # LGTM diagram generator
@@ -87,6 +87,96 @@ Place an icon like a node (lay out `x/y/w/h`, then connect with `edges` to the
 icon's cell edge). The SVG carries the true pictogram; the editable `.excalidraw`
 companion renders each icon as a labelled accent box (an adjustable placeholder),
 so open the `.svg` to see the real symbol. A cell about `160x100` reads well.
+
+## C4 architecture diagrams
+
+For software architecture, use the C4 model (Simon Brown, c4model.com) instead of
+free-form boxes. `emit()` takes five more arguments for it; mix them with the plain
+kinds above when a figure needs a note or a band. `c4_example.py` in `scripts/`
+renders a complete container diagram.
+
+```python
+g.emit("c4-container-shop", 1000, 700,
+       title="Container diagram: online bookstore",          # "<Type> diagram: <scope>"
+       subtitle="the containers inside the bookstore and how they talk",
+       boundaries=[{"x":220, "y":230, "w":760, "h":300, "kind":"system", "name":"Online bookstore"}],
+       c4=[
+         {"id":"buyer", "kind":"person", "x":250, "y":70, "w":200, "h":115,
+          "name":"Buyer", "desc":"Browses and orders books"},
+         {"id":"web", "kind":"container", "x":250, "y":280, "w":200, "h":100,
+          "name":"Storefront API", "tech":"FastAPI", "desc":"Catalog search and checkout"},
+         {"id":"db", "kind":"container_db", "x":250, "y":420, "w":200, "h":95,
+          "name":"Orders DB", "tech":"PostgreSQL"},
+       ],
+       rels=[
+         {"src":"buyer", "dst":"web", "label":"Places orders", "tech":"HTTPS/JSON", "lx":50},
+         {"src":"web", "dst":"db", "label":"Reads and writes", "tech":"SQL", "lx":55},
+       ],
+       key={"x":30, "y":560, "cols":2})
+```
+
+**`c4`**: elements. Required `id, kind, x, y, w, h, name`. Optional `tech`
+(rendered into the type line, `[Container: FastAPI]`), `desc` (one sentence),
+`dashed` (planned or optional element). Name, type line and description wrap to the
+box width automatically.
+
+| kind | shape | type line |
+|------|-------|-----------|
+| `person` / `person_ext` | head + rounded body | `[Person]` / `[External Person]` |
+| `system` / `system_ext` | box (blue / grey) | `[Software System]` / `[External System]` |
+| `container` | amber box | `[Container: tech]` |
+| `container_db` | cylinder | `[Container: tech]` |
+| `container_queue` | horizontal pipe (topic, queue) | `[Container: tech]` |
+| `container_ext` | grey box | `[External Container: tech]` |
+| `component` | white box, amber border | `[Component: tech]` |
+
+**`boundaries`**: framing rectangles with the name top-left and a type line under
+it. Required `x, y, w, h, name`. `kind` is `system` (default), `container`,
+`enterprise`, `group` (all dashed) or `deployment` (solid, light fill, for C4
+deployment nodes; add `tech`, e.g. `"tech":"OpenShift 4.22"`). Nest deployment nodes
+by listing the outer one first. Give a boundary an `id` and rels can start or end on
+its edge ("istiod configures every sidecar in this namespace", "pods pull from the
+registry"), which saves fanning one arrow out to every box inside.
+
+**`rels`**: one-way relationships. Required `src, dst` (element ids) and `label`
+(a verb phrase); `tech` adds a `[protocol]` line. Endpoints are clipped to the element
+edges, so arrows never stop short or run into a box. Optional: `dashed` (asynchronous),
+`step` (number prefix for **dynamic** diagrams: `"step":1` renders `1. Publishes`),
+`via` (list of `[x, y]` waypoints for an elbow route), `points` (a full explicit
+polyline), `sdx/sdy/ddx/ddy` (shift the source/target anchor off centre, for two
+parallel arrows between the same pair), `pos` (0..1 along the longest segment, where
+the label sits), `lx/ly` (nudge the label), `color` (`g.AMBER` to highlight a path).
+
+**`key`**: `{"x", "y"}` plus optional `cols`, `colw`, `solid`, `dashed` (legend text
+for the two line styles). Lists only the element kinds, boundary kinds and line styles
+the diagram uses.
+
+**`title` / `subtitle`**: centred at the top (title baseline y=32, subtitle y=54);
+start content at y≈70.
+
+### C4 rules
+
+- Pick the level first: **System Context** (people + your system + external systems),
+  **Container** (the deployable/runnable units and data stores inside one system),
+  **Component** (inside one container), **Dynamic** (numbered steps of one scenario
+  over context/container elements), **Deployment** (containers mapped onto deployment
+  nodes: cluster, namespace, pod, VM). One level per diagram.
+- Title is `"<Level> diagram: <scope>"`, e.g. `Deployment diagram: data mesh on OpenShift Local`.
+- Every element has a `tech` except persons and software systems; every rel has a
+  verb `label`, and a `tech` whenever a protocol or format is involved.
+- Arrows point the way the dependency or data goes, never both ways. Two directions
+  are two rels (offset them with `sdy/ddy` or `sdx/ddx`).
+- Always draw a `key`.
+- Name things as the code names them (service names, topics, schemas), and draw only
+  relationships the code actually has.
+- **Read the warnings.** `emit()` prints `warn:` lines for text that overflows its
+  box, elements or boundaries past the canvas, and rel labels sitting on a box, on a
+  boundary title or on another label. Nudge with `lx/ly`/`pos` or move boxes until
+  the figure emits with no warnings. `emit()` also returns the warnings as a list,
+  so a build script can fail on them. They are heuristics: text width is estimated
+  from character counts, not font metrics, so look at the rendered figure too.
+- Specs are validated before drawing: an unknown kind, a duplicate id, or a rel that
+  names an id that doesn't exist raises a `ValueError` naming the culprit.
 
 ## Rules that keep diagrams clean (learned the hard way)
 
