@@ -10,8 +10,8 @@
 |---|---|
 | Language | C++23 (C++20 floor), no compiler extensions |
 | Compiler | Clang (+ clang-tidy, clang-format, clangd); GCC as a cross-check only |
-| Build | CMake 4.4.5 + Ninja, driven by CMakePresets |
-| Dependencies | Conan 2.32.0 (Conan Center; everything pinned) |
+| Build | CMake 4.5.2 + Ninja, driven by CMakePresets |
+| Dependencies | Conan 2.36.0 (Conan Center; everything pinned) |
 | Test | GoogleTest + GoogleMock 1.18.0, discovered by CTest |
 | Sanitizers | ASan + UBSan lane, separate TSan lane |
 | Logging | spdlog (console + rotating file) |

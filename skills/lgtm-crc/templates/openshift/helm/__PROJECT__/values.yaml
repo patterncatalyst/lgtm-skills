@@ -27,7 +27,7 @@ postgres:
   enabled: true
   # Red Hat image built for arbitrary UIDs (restricted-v2). Newest UBI first,
   # exact tag; re-check with skopeo list-tags (references/versions.md).
-  image: registry.redhat.io/rhel10/postgresql-16:10.2-1791491499
+  image: registry.redhat.io/rhel10/postgresql-18:10.3-1797957349
   database: __PROJECT__
   username: __PROJECT__
   storage: 2Gi
@@ -55,7 +55,7 @@ keda:
 # Java agent into JVM pods (not native ones); traces go to otel-lgtm here.
 observability:
   enabled: false
-  lgtmImage: docker.io/grafana/otel-lgtm:0.36.0
+  lgtmImage: docker.io/grafana/otel-lgtm:0.44.0
 
 # One service as a native executable (platform/build-native.sh pushes
 # <service>-native:<imageTag>).
@@ -66,7 +66,7 @@ native:
 # Ollama under restricted-v2, plus every service with `ai: true`.
 ai:
   enabled: false
-  ollamaImage: docker.io/ollama/ollama:0.35.1
+  ollamaImage: docker.io/ollama/ollama:0.40.26
   model: qwen2.5:3b
   storage: 10Gi
 

@@ -7,11 +7,11 @@ and OpenAPI scaffolding to Claude Code via the Model Context Protocol.
 
 The server is published to Maven Central as a runnable artifact,
 `org.apache.camel:camel-jbang-mcp:<version>:runner`. Pin it to the same stable
-Camel version as the CLI (4.22.2, the 4.22 LTS patch, with `quarkus-camel-bom`
-3.40.1.2; see `prerequisites.md`). STDIO is the default transport.
+Camel version as the CLI (4.22.3, the 4.22 LTS patch; `quarkus-camel-bom`
+3.40.2.1 carries 4.22.2; see `prerequisites.md`). STDIO is the default transport.
 
 ```bash
-claude mcp add -s user camel-mcp -- jbang -Dquarkus.log.level=WARN org.apache.camel:camel-jbang-mcp:4.22.2:runner
+claude mcp add -s user camel-mcp -- jbang -Dquarkus.log.level=WARN org.apache.camel:camel-jbang-mcp:4.22.3:runner
 ```
 
 Or in `.mcp.json` (project scope):
@@ -22,7 +22,7 @@ Or in `.mcp.json` (project scope):
     "camel-mcp": {
       "type": "stdio",
       "command": "jbang",
-      "args": ["-Dquarkus.log.level=WARN", "org.apache.camel:camel-jbang-mcp:4.22.2:runner"]
+      "args": ["-Dquarkus.log.level=WARN", "org.apache.camel:camel-jbang-mcp:4.22.3:runner"]
     }
   }
 }

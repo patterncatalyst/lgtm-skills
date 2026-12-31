@@ -101,14 +101,17 @@ Standard Quarkus container build, no special OTel handling needed:
 
 ```containerfile
 # Build
-FROM docker.io/library/maven:3.9-eclipse-temurin-21 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-47 AS build
 WORKDIR /build
-COPY pom.xml .
-COPY src ./src
-RUN mvn package --no-transfer-progress -DskipTests
+COPY --chown=185 mvnw .
+COPY --chown=185 .mvn .mvn
+COPY --chown=185 pom.xml .
+RUN ./mvnw -B -ntp dependency:go-offline
+COPY --chown=185 src ./src
+RUN ./mvnw -B -ntp package -DskipTests
 
 # Runtime
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47
 COPY --from=build /build/target/quarkus-app/ /deployments/
 EXPOSE 8080
 CMD ["java", "-jar", "/deployments/quarkus-run.jar"]

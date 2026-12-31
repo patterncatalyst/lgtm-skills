@@ -119,7 +119,7 @@ def process_order(order):
 ## Containerfile
 
 ```containerfile
-FROM registry.access.redhat.com/ubi10/python-314-minimal:10.2-1791464217  # fallback: ubi9/python-314
+FROM registry.access.redhat.com/ubi10/python-314-minimal:10.3-1797982954  # fallback: ubi9/python-314
 
 WORKDIR /opt/app-root/src
 COPY requirements.txt .

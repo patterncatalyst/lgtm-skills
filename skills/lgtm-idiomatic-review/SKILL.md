@@ -83,7 +83,7 @@ scaffold skill and framework doc.
 | Stack | Checklist | Authority |
 |-------|-----------|-----------|
 | Quarkus / Java | `references/quarkus-idioms.md` | `lgtm-quarkus`, `lgtm-spring-boot`; Quarkus & RESTEasy Reactive docs |
-| Spring Boot 4 / Java | `references/spring-boot-idioms.md` | `lgtm-spring-boot`; Spring Boot 4.1 & Spring Framework 7 docs |
+| Spring Boot 4 / Java | `references/spring-boot-idioms.md` | `lgtm-spring-boot`; Spring Boot 4.2 & Spring Framework 7 docs |
 | Apache Camel (Java DSL, either runtime) | `references/camel-idioms.md` | `lgtm-camel`; Camel component & EIP docs (plus the runtime's own checklist) |
 | Python (FastAPI + core Python) | `references/python-fastapi-idioms.md` | `lgtm-python`; FastAPI & Pydantic v2 docs, Python docs |
 | .NET 10 / ASP.NET Core | `references/dotnet-idioms.md` | the dependency policy, `lgtm-docker-stack`; ASP.NET Core 10 & .NET docs |
@@ -206,7 +206,7 @@ touched and read them against the stack checklist.
 ## References
 
 - `references/quarkus-idioms.md` — Quarkus / RESTEasy Reactive / Mutiny / CDI idioms, before/after
-- `references/spring-boot-idioms.md` — Spring Boot 4.1 / Framework 7 / Jackson 3: Actuator probes, graceful shutdown, Spring Data, RestClient, ProblemDetail, Kafka, before/after
+- `references/spring-boot-idioms.md` — Spring Boot 4.2 / Framework 7 / Jackson 3: Actuator probes, graceful shutdown, Spring Data, RestClient, ProblemDetail, Kafka, before/after
 - `references/camel-idioms.md` — Apache Camel: DSL-first EIPs, thin processors + bound beans, `toD` + `allowedSchemes`, data formats, property placeholders, `onException`/dead-letter, idempotency, route IDs, testing, runtime gotchas, before/after
 - `references/python-fastapi-idioms.md` — FastAPI / Pydantic v2 / async idioms, plus core framework-independent Python (is/is not None, mutable defaults, builtin generics, pathlib, subprocess, datetime), before/after
 - `references/dotnet-idioms.md` — .NET 10 minimal APIs: health checks, host lifetime, EF Core, options, IHttpClientFactory + resilience, ProblemDetails, before/after

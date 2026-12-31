@@ -47,16 +47,18 @@ brand — or "the same look as the last deck" — this is the skill.
 
 ## Prerequisites
 
-- **Node.js** with **pptxgenjs**. If offline it's often already global — run with
+- **Node.js** (newest LTS line, 26.15.1 "Lithium" at the 2026-12-29 check) with
+  **pptxgenjs** 4.0.1. If offline it is often already global; run with
   `export NODE_PATH=$(npm root -g)` so `require("pptxgenjs")` resolves; else
-  `npm install pptxgenjs`.
-- **Python 3** with **python-docx** (`pip install python-docx`) for DOCX generation,
-  and **cairosvg** (`pip install cairosvg`) for SVG→PNG conversion when embedding
-  diagrams in DOCX or PPTX via python-pptx.
+  `npm install pptxgenjs@4.0.1`.
+- **Python 3** with **python-docx** 1.2.0 (`pip install python-docx==1.2.0`) for DOCX
+  generation, and **cairosvg** 2.9.1 (`pip install cairosvg==2.9.1`, needs Python 3.10+)
+  for SVG→PNG conversion when embedding diagrams in DOCX or PPTX via python-pptx.
 - **LibreOffice** (`soffice`) + **poppler** (`pdftoppm`) for QA rendering and for
   SVG→PNG. The public pptx skill ships `scripts/office/soffice.py`.
 - **Red Hat fonts** — Red Hat Display, Red Hat Text, Red Hat Mono (installed system-
-  wide via `redhat-fonts` package on Fedora/RHEL, or from Google Fonts).
+  wide via `redhat-fonts` package on Fedora/RHEL, or from Google Fonts; upstream
+  release 5.0.0).
 
 ## Build a deck (the procedure)
 
@@ -126,7 +128,9 @@ services, `data` purple stores, `platform` teal infra, `govern` amber policy,
 ## Dependency and platform policy (non-negotiable)
 
 - **Upstream, latest stable, pinned.** Always promote the upstream project's latest stable
-  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. Step
+  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. When
+  a project publishes LTS and non-LTS lines, take the latest patch of the newest LTS line, never
+  the intermediate release; a project with no LTS label gets the newest GA minor. Step
   back only for an actual incompatibility, and record the hold and its reason next to the pin. A
   "newer than supported" warning or a support matrix that has not caught up is not, on its own, a
   reason to step back. Never a floating tag.

@@ -1,6 +1,6 @@
 ---
 name: lgtm-quarkus
-description: Scaffold a Quarkus project with full dev toolchain — SDKMAN (JDK 25, Maven 3.9, JBang, Quarkus CLI), Quarkus Agent MCP server, Micrometer observability, structured file logging for Claude, Citrus + Newman testing, and UBI 10 Containerfiles. Use whenever starting a new Quarkus project, setting up Quarkus dev prerequisites, adding MCP tooling to an existing Quarkus app, or wiring up test infrastructure. Also triggers for "new Quarkus project", "set up Quarkus", "Quarkus prerequisites", "add Quarkus MCP", "Quarkus testing setup", or any request combining Quarkus with observability, testing, or AI agent tooling.
+description: Scaffold a Quarkus project with full dev toolchain — SDKMAN (JDK 25, Maven 3.10, JBang, Quarkus CLI), Quarkus Agent MCP server, Micrometer observability, structured file logging for Claude, Citrus + Newman testing, and UBI 10 Containerfiles. Use whenever starting a new Quarkus project, setting up Quarkus dev prerequisites, adding MCP tooling to an existing Quarkus app, or wiring up test infrastructure. Also triggers for "new Quarkus project", "set up Quarkus", "Quarkus prerequisites", "add Quarkus MCP", "Quarkus testing setup", or any request combining Quarkus with observability, testing, or AI agent tooling.
 ---
 
 # lgtm-quarkus Skill
@@ -18,7 +18,7 @@ Use whenever the user is:
 
 - **Starting a new Quarkus project** and needs the full toolchain from scratch.
 - **Setting up prerequisites** for an existing Quarkus project (SDKMAN, JDK 25,
-  Maven 3.9, JBang, Quarkus CLI).
+  Maven 3.10, JBang, Quarkus CLI).
 - **Adding MCP server integration** to a Quarkus project for Claude Code or other
   AI agents.
 - **Setting up test infrastructure** (Citrus integration tests, Newman/Postman
@@ -64,7 +64,9 @@ When invoked, do this in order:
 ## Dependency and platform policy (non-negotiable)
 
 - **Upstream, latest stable, pinned.** Always promote the upstream project's latest stable
-  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. Step
+  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. When
+  a project publishes LTS and non-LTS lines, take the latest patch of the newest LTS line, never
+  the intermediate release; a project with no LTS label gets the newest GA minor. Step
   back only for an actual incompatibility, and record the hold and its reason next to the pin. A
   "newer than supported" warning or a support matrix that has not caught up is not, on its own, a
   reason to step back. Never a floating tag.
@@ -90,13 +92,15 @@ When invoked, do this in order:
 
 ## Key principles (always apply)
 
-- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-15`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
+- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-47`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
 
-- **SDKMAN is the single tool manager.** JDK 25, Maven 3.9, JBang, and Quarkus CLI
+- **Quarkus pin: newest LTS line, latest patch.** Quarkus 3.40.2.1 (Quarkus CLI 3.40.2.1), checked 2026-12-29. 3.40 is LTS to 2027-09-30. Quarkus 4.0.x is not an LTS line (EOL 2027-01-01); stay on 3.40 until the first 4.x LTS (4.3 is proposed for March 2027). Hold recorded: 4.x skipped because it is not LTS.
+
+- **SDKMAN is the single tool manager.** JDK 25, Maven 3.10, JBang, and Quarkus CLI
   all install through SDKMAN. Don't mix package managers for these tools.
 
 - **JDK 25 Temurin for development and compile target.** Containerfiles use
-  `ubi10/openjdk-25-runtime` (OpenJDK 25.0.3 LTS, Red Hat build). Set
+  `ubi10/openjdk-25-runtime` (OpenJDK 25.0.5 LTS, Red Hat build). Set
   `maven.compiler.release=25` in the POM. Default GC is G1GC; Shenandoah is
   available with `-XX:+UseShenandoahGC` if lower-latency pauses are needed.
 
@@ -157,7 +161,7 @@ When invoked, do this in order:
 
 Read these as needed, not preemptively:
 
-- `references/prerequisites.md` — SDKMAN, JDK 25, Maven 3.9, JBang, Quarkus CLI,
+- `references/prerequisites.md` — SDKMAN, JDK 25, Maven 3.10, JBang, Quarkus CLI,
   Docker Engine install checklist with verification commands.
 - `references/mcp-servers.md` — Quarkus Agent MCP and Camel MCP server setup,
   tools inventory, and Claude Code configuration.

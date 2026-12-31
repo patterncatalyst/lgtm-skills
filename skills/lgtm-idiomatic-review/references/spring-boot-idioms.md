@@ -1,8 +1,8 @@
 # Spring Boot idioms
 
-Idiomatic Spring Boot 4.1 (Spring Framework 7, Jakarta EE 11, Jackson 3, JDK 25)
+Idiomatic Spring Boot 4.2 (Spring Framework 7, Jakarta EE 11, Jackson 3, JDK 25)
 for example and tutorial code. Authority: `lgtm-spring-boot` (starters, OTel Java
-agent, Testcontainers, UBI 10), the Spring Boot 4.1 reference, and the Spring
+agent, Testcontainers, UBI 10), the Spring Boot 4.2 reference, and the Spring
 Framework 7 reference. Severity tiers match the SKILL: **reinvented** >
 **deprecated** > **structure** > **style**.
 
@@ -123,7 +123,9 @@ A single `@Value("${x}")` is fine; five `@Value` fields for one concern is a rec
 
 ## `RestClient` and HTTP service clients, not `RestTemplate` (deprecated — `ban`)
 
-The Framework 7 reference marks `RestTemplate` deprecated in favor of `RestClient`.
+The Framework 7 reference marks `RestTemplate` deprecated in favor of `RestClient`. Boot 4.2 also
+deprecates `TestRestTemplate`: tests use `RestTestClient` with `@AutoConfigureRestTestClient`
+(or `WebTestClient` on reactive stacks).
 Inject the auto-configured `RestClient.Builder` (`spring-boot-starter-restclient`),
 or declare an `@HttpExchange` interface and let Boot build the proxy.
 
@@ -209,6 +211,7 @@ patterns with Quarkus).
 | `com.fasterxml.jackson.databind.*` / `.core.*` | `tools.jackson.databind.*`; `com.fasterxml.jackson.annotation.*` stays |
 | `javax.persistence`, `javax.servlet`, `javax.validation` | `jakarta.*` |
 | `RestTemplate`, `RestTemplateBuilder` | `RestClient`, HTTP service clients |
+| `TestRestTemplate` (deprecated in Boot 4.2) | `RestTestClient` (`@AutoConfigureRestTestClient`), `WebTestClient` for reactive |
 | `spring-boot-starter-web`, `spring-boot-starter-aop` | `spring-boot-starter-webmvc`, `spring-boot-starter-aspectj` |
 | `@MockBean`, `@SpyBean` | `@MockitoBean`, `@MockitoSpyBean` |
 | `opentelemetry-spring-boot-starter` (Boot 3 only) | the OpenTelemetry Java agent (`lgtm-spring-boot`) |

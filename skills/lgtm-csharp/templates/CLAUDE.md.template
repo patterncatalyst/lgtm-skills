@@ -9,7 +9,7 @@
 | Layer | Technology |
 |---|---|
 | Runtime | .NET 10 (LTS, supported to Nov 2028) |
-| SDK pin | 10.0.113 (pinned in `global.json`; re-verify before each release) |
+| SDK pin | 10.0.116 (pinned in `global.json`; re-verify before each release) |
 | Language | C# 14, nullable reference types enabled |
 | Build | `dotnet` CLI + NuGet |
 | Test | xUnit v3 + `dotnet test` |
@@ -52,7 +52,7 @@ dotnet list package --outdated                   # flag pins that have moved
 ## Key file locations
 
 ```
-global.json                       ← pins the .NET SDK (10.0.113)
+global.json                       ← pins the .NET SDK (10.0.116)
 Directory.Build.props             ← shared build settings (LangVersion, Nullable, analyzers)
 Directory.Packages.props          ← central NuGet version pins (if using CPM)
 .editorconfig                     ← style + analyzer severities, LF line endings

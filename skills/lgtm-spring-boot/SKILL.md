@@ -1,6 +1,6 @@
 ---
 name: lgtm-spring-boot
-description: Scaffold a Spring Boot project with full dev toolchain — SDKMAN (JDK 25 Temurin, Maven 3.9, Spring Boot CLI), OpenTelemetry + Micrometer observability, structured file logging for Claude, Testcontainers + JUnit + Newman testing, kcat for Kafka, and UBI 10 Containerfiles. Use whenever starting a new Spring Boot project, setting up Spring Boot dev prerequisites, or wiring up test infrastructure. Also triggers for "new Spring Boot project", "set up Spring Boot", "Spring Boot prerequisites", "Spring Boot testing setup", or any request combining Spring Boot with observability, testing, or Testcontainers tooling.
+description: Scaffold a Spring Boot project with full dev toolchain — SDKMAN (JDK 25 Temurin, Maven 3.10, Spring Boot CLI), OpenTelemetry + Micrometer observability, structured file logging for Claude, Testcontainers + JUnit + Newman testing, kcat for Kafka, and UBI 10 Containerfiles. Use whenever starting a new Spring Boot project, setting up Spring Boot dev prerequisites, or wiring up test infrastructure. Also triggers for "new Spring Boot project", "set up Spring Boot", "Spring Boot prerequisites", "Spring Boot testing setup", or any request combining Spring Boot with observability, testing, or Testcontainers tooling.
 ---
 
 # lgtm-spring-boot Skill
@@ -19,7 +19,7 @@ Use whenever the user is:
 
 - **Starting a new Spring Boot project** and needs the full toolchain from scratch.
 - **Setting up prerequisites** for an existing Spring Boot project (SDKMAN, JDK 25,
-  Maven 3.9, Spring Boot CLI).
+  Maven 3.10, Spring Boot CLI).
 - **Setting up test infrastructure** (Testcontainers integration tests, Newman/Postman
   API tests, Micrometer assertions).
 - **Adding structured logging** for post-run AI-assisted diagnosis.
@@ -61,7 +61,9 @@ When invoked, do this in order:
 ## Dependency and platform policy (non-negotiable)
 
 - **Upstream, latest stable, pinned.** Always promote the upstream project's latest stable
-  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. Step
+  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. When
+  a project publishes LTS and non-LTS lines, take the latest patch of the newest LTS line, never
+  the intermediate release; a project with no LTS label gets the newest GA minor. Step
   back only for an actual incompatibility, and record the hold and its reason next to the pin. A
   "newer than supported" warning or a support matrix that has not caught up is not, on its own, a
   reason to step back. Never a floating tag.
@@ -87,9 +89,9 @@ When invoked, do this in order:
 
 ## Key principles (always apply)
 
-- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-15`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
+- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-47`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
 
-- **SDKMAN is the single tool manager.** JDK 25 and Maven 3.9 install through
+- **SDKMAN is the single tool manager.** JDK 25 and Maven 3.10 install through
   SDKMAN, as does the Spring Boot CLI. Don't mix package managers for these
   tools.
 
@@ -98,7 +100,9 @@ When invoked, do this in order:
   `maven.compiler.release=25`) in the POM. Default GC is G1GC; Shenandoah is
   available with `-XX:+UseShenandoahGC` if lower-latency pauses are needed.
 
-- **Spring Boot 4.1.x is a major jump from 3.x — mind the breaking changes.**
+- **Spring Boot pin: newest GA minor, latest patch.** Spring Boot has no LTS label. Pin Spring Boot 4.2.1 (Spring Framework 7.1.1, Spring Kafka 4.2.1, Kafka clients 4.4.0, Spring gRPC 1.1.2, Jackson 3.1.9, Hibernate 7.4.18), checked 2026-12-29. `RestTemplate` and `TestRestTemplate` are deprecated in 4.2: use `RestClient` in application code and `RestTestClient` in tests.
+
+- **Spring Boot 4.2.x is a major jump from 3.x — mind the breaking changes.**
   Spring Boot 4 requires Jakarta EE 11 (`jakarta.*` namespace, Servlet 6.1) and
   Jackson 3 (new `tools.jackson` package namespace, not `com.fasterxml.jackson`),
   and runs on Spring Framework 7. The baseline JDK is 17+, but this skill
@@ -126,7 +130,7 @@ When invoked, do this in order:
   `trace_id`/`span_id` into the logback MDC, and propagates context + baggage.
   Add Micrometer for application metrics. Attach the Grafana Pyroscope Java agent
   for the profiles signal. Wire all of this at project creation. See
-  `references/observability.md` (verified against Spring Boot 4.1.1 + Java 25).
+  `references/observability.md` (verified against Spring Boot 4.2.1 + Java 25).
 
 - **UBI 10 multi-stage Containerfiles, never Dockerfiles.** Red Hat Universal
   Base Images, `openjdk-25` builder stage, `openjdk-25-runtime` final stage.
@@ -144,8 +148,8 @@ When invoked, do this in order:
   Maven Central's `<latest>`/`<release>` metadata can point at a prerelease
   (e.g. `4.2.0-RC1`), so check the version list. Spring Boot's parent POM
   pins most transitive versions; where a dependency sits outside the parent
-  BOM (e.g. Testcontainers modules not covered by `spring-boot-dependencies`),
-  pin it explicitly via the relevant BOM import.
+  BOM, pin it explicitly via the relevant BOM import (Testcontainers is
+  managed by Boot 4.2.1 at 2.0.5, so it needs none).
 
 - **Pin versions in SDKMAN installs.** `sdk install java 25-tem` not
   `sdk install java`. Reproducible toolchains prevent "works on my machine."
@@ -164,7 +168,7 @@ When invoked, do this in order:
 
 Read these as needed, not preemptively:
 
-- `references/prerequisites.md` — SDKMAN, JDK 25, Maven 3.9, Spring Boot CLI,
+- `references/prerequisites.md` — SDKMAN, JDK 25, Maven 3.10, Spring Boot CLI,
   Docker Engine, kcat, Newman install checklist with verification commands.
 - `references/logging.md` — Spring Boot (logback) file logging configuration
   for Claude Code AI-assisted diagnosis.

@@ -120,8 +120,8 @@ wires the connection in, and tears it down afterward:
 
 # Optional: pin the same image versions the compose stack uses, so dev-mode
 # behavior doesn't drift from the standing demo stack.
-quarkus.datasource.devservices.image-name=docker.io/library/postgres:18.6-alpine
-quarkus.kafka.devservices.image-name=docker.io/apache/kafka:4.3.1
+quarkus.datasource.devservices.image-name=docker.io/library/postgres:19.0-alpine
+quarkus.kafka.devservices.image-name=docker.io/apache/kafka:4.4.0
 ```
 
 Point OTel at the standing `lgtm` container (if one is running) even while using Dev
@@ -139,7 +139,7 @@ when to disable Dev Services in favor of pointing at the compose stack, and how 
 
 ```dockerfile
 # Build stage
-FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-15 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-47 AS build
 WORKDIR /build
 COPY --chown=185 mvnw .
 COPY --chown=185 .mvn .mvn
@@ -149,7 +149,7 @@ COPY --chown=185 src ./src
 RUN ./mvnw -B -ntp package -DskipTests
 
 # Runtime stage
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15 AS runtime
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47 AS runtime
 WORKDIR /deployments
 COPY --from=build --chown=185 /build/target/quarkus-app/ ./
 EXPOSE 8080

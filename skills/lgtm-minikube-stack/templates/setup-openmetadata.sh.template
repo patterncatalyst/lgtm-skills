@@ -34,7 +34,7 @@ set -euo pipefail
 # ─── Configuration ───────────────────────────────────────────────────────────
 
 NS="{{PROJECT_NAME}}"
-OM_CHART_VERSION="${OM_CHART_VERSION:-2.0.5}"   # pin both deps and server to this release
+OM_CHART_VERSION="${OM_CHART_VERSION:-2.1.2}"   # pin both deps and server to this release
 PG_CLUSTER="{{PROJECT_NAME}}-postgres"     # the CloudNativePG Cluster name (postgres subchart)
 
 OM_DB="openmetadata"               # dedicated database for OpenMetadata's own store
@@ -138,7 +138,7 @@ helm repo add open-metadata https://helm.open-metadata.org/ >/dev/null 2>&1 || t
 helm repo update open-metadata >/dev/null
 
 printf '==> Installing OpenMetadata dependencies (OpenSearch single-node; no MySQL/Airflow)\n'
-# The 2.0.5 dependencies chart ships OpenSearch 3.5.0, which rejects the
+# (Found on 2.0.5, not re-tested on 2.1.2.) The 2.0.5 dependencies chart ships OpenSearch 3.5.0, which rejects the
 # UUID-format X-Request-Id the OpenMetadata 2.0.5 server sends ("Should be 32
 # hexadecimal characters"), so every search-index write, lineage included,
 # fails with HTTP 500. 3.4.0 is the newest release that works (verified live

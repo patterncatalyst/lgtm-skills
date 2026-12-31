@@ -1,6 +1,6 @@
 ---
 name: lgtm-camel
-description: Scaffold an Apache Camel project with full dev toolchain — SDKMAN (JDK 25, Maven 3.9, JBang, Quarkus CLI), Camel CLI, Camel TUI, Camel MCP server, Citrus testing, Java DSL by default, with Camel on Quarkus as the default runtime and standalone Camel Main as an option. Use whenever starting a new Camel project, adding Camel routes, setting up Camel MCP tooling, configuring Camel testing with Citrus, or prototyping routes with the Camel CLI before exporting to a Maven project. Also triggers for "new Camel project", "set up Camel", "Camel prerequisites", "add Camel MCP", "Camel testing", "Camel on Quarkus", "Camel route", or any request combining Camel with integration patterns, Kafka, or event-driven architecture.
+description: Scaffold an Apache Camel project with full dev toolchain — SDKMAN (JDK 25, Maven 3.10, JBang, Quarkus CLI), Camel CLI, Camel TUI, Camel MCP server, Citrus testing, Java DSL by default, with Camel on Quarkus as the default runtime and standalone Camel Main as an option. Use whenever starting a new Camel project, adding Camel routes, setting up Camel MCP tooling, configuring Camel testing with Citrus, or prototyping routes with the Camel CLI before exporting to a Maven project. Also triggers for "new Camel project", "set up Camel", "Camel prerequisites", "add Camel MCP", "Camel testing", "Camel on Quarkus", "Camel route", or any request combining Camel with integration patterns, Kafka, or event-driven architecture.
 ---
 
 # lgtm-camel Skill
@@ -45,7 +45,7 @@ Before writing anything, determine the runtime:
 
 When invoked, do this in order:
 
-1. **Check prerequisites** — verify SDKMAN, JDK 25, Maven 3.9, JBang, Quarkus CLI,
+1. **Check prerequisites** — verify SDKMAN, JDK 25, Maven 3.10, JBang, Quarkus CLI,
    Camel CLI. Use `references/prerequisites.md`.
 
 2. **Configure Camel MCP server** — set up for Claude Code. Use
@@ -69,7 +69,9 @@ When invoked, do this in order:
 ## Dependency and platform policy (non-negotiable)
 
 - **Upstream, latest stable, pinned.** Always promote the upstream project's latest stable
-  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. Step
+  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. When
+  a project publishes LTS and non-LTS lines, take the latest patch of the newest LTS line, never
+  the intermediate release; a project with no LTS label gets the newest GA minor. Step
   back only for an actual incompatibility, and record the hold and its reason next to the pin. A
   "newer than supported" warning or a support matrix that has not caught up is not, on its own, a
   reason to step back. Never a floating tag.
@@ -95,7 +97,7 @@ When invoked, do this in order:
 
 ## Key principles (always apply)
 
-- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-15`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
+- **Newest UBI, newest runtime, exact tags.** Containerfiles use the newest UBI major that publishes JDK 25 (`ubi10/openjdk-25[-runtime]`, pinned to an exact tag such as `1.24-47`), falling back to `ubi9/openjdk-25` -- never an older JDK to stay on UBI 10. Find tags with `skopeo list-tags docker://registry.access.redhat.com/<repo>` and confirm with `skopeo inspect`. Use the smallest viable runtime variant for the final stage (`ubi10/openjdk-25-runtime` over the full JDK; `ubi-micro` for a native/copied binary), keeping build tooling in the builder stage.
 
 - **Java DSL is the default.** Unless the user explicitly asks for YAML or XML DSL,
   write routes as Java `RouteBuilder` classes. Java DSL is type-safe, refactorable,
@@ -106,7 +108,7 @@ When invoked, do this in order:
   standalone, use `camel-quarkus-*` extensions. Quarkus gives you CDI, dev mode
   with live reload, native compilation, and the full Quarkus ecosystem (health,
   metrics, OTel). Standalone Camel Main is for lightweight integrations that don't
-  need Quarkus. Container images use `ubi10/openjdk-25-runtime` (OpenJDK 25.0.3
+  need Quarkus. Container images use `ubi10/openjdk-25-runtime` (OpenJDK 25.0.5
   LTS, Red Hat build) — default GC is G1GC, Shenandoah available with
   `-XX:+UseShenandoahGC`.
 
@@ -114,8 +116,8 @@ When invoked, do this in order:
   Kamelets, the Camel CLI, and every route dependency are pinned to a supported
   stable release: the latest Quarkus platform, and the latest Camel release that
   Camel Quarkus supports on it (e.g. Camel 4.22.x for `quarkus-camel-bom`
-  3.40.1.2). When a newer patch on the same LTS line is out before Camel
-  Quarkus carries it (4.22.2 while the platform carries 4.22.1), import
+  3.40.2.1). When a newer patch on the same LTS line is out before Camel
+  Quarkus carries it (4.22.3 while the platform carries 4.22.2), import
   `org.apache.camel:camel-bom:<patch>` first in `dependencyManagement`, check
   `mvn dependency:tree` shows only that patch, and keep it only if every test
   passes. A Camel line the BOM does not yet carry is an actual incompatibility

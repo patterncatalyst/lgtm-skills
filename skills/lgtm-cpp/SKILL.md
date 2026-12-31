@@ -1,6 +1,6 @@
 ---
 name: lgtm-cpp
-description: Scaffold a modern C++ (C++23, C++20 floor) project with a full dev toolchain on Fedora, local tools only, no containers. Clang + clang tools (clang-format, clang-tidy, clangd), CMake 4.4.5 with CMakePresets, Conan 2.32.0 for dependencies, GoogleTest + GoogleMock 1.18.0 for tests (via Conan, Abseil pinned), Ninja builds, ASan/UBSan and TSan sanitizer lanes, spdlog console + rotating file logging for Claude, Lua for companion scripting, Python for external testing only, and a check-prereqs script. Use whenever starting a new C++ project, setting up C++ dev prerequisites, or wiring up test infrastructure. Also triggers for "new C++ project", "set up C++", "C++ prerequisites", "CMake + Conan setup", "GoogleTest setup", "gtest/gmock", or any request combining C++ with testing, sanitizers, or logging scaffolding. The C++ sibling of lgtm-quarkus, lgtm-spring-boot, lgtm-python, and lgtm-csharp.
+description: Scaffold a modern C++ (C++23, C++20 floor) project with a full dev toolchain on Fedora, local tools only, no containers. Clang + clang tools (clang-format, clang-tidy, clangd), CMake 4.5.2 with CMakePresets, Conan 2.36.0 for dependencies, GoogleTest + GoogleMock 1.18.0 for tests (via Conan, Abseil pinned), Ninja builds, ASan/UBSan and TSan sanitizer lanes, spdlog console + rotating file logging for Claude, Lua for companion scripting, Python for external testing only, and a check-prereqs script. Use whenever starting a new C++ project, setting up C++ dev prerequisites, or wiring up test infrastructure. Also triggers for "new C++ project", "set up C++", "C++ prerequisites", "CMake + Conan setup", "GoogleTest setup", "gtest/gmock", or any request combining C++ with testing, sanitizers, or logging scaffolding. The C++ sibling of lgtm-quarkus, lgtm-spring-boot, lgtm-python, and lgtm-csharp.
 ---
 
 # lgtm-cpp Skill
@@ -93,7 +93,9 @@ When invoked, do this in order:
   stable release (never a prerelease), surveyed upstream at the start of work, and
   pin it exactly in `conanfile.py` (or the `CMakePresets`/toolchain where a tool is
   not a Conan package). Step back only for an actual incompatibility, and record the
-  hold and its reason next to the pin. A "newer than supported" warning is not, on
+  hold and its reason next to the pin. When a project publishes LTS and non-LTS lines,
+  take the latest patch of the newest LTS line, never the intermediate release; a
+  project with no LTS label gets the newest GA minor. A "newer than supported" warning is not, on
   its own, a reason to step back. Never a floating version or a `[>=x]` range that
   resolves to whatever is newest at install time.
 - **Maintained open source first.** Before adding any library or tool, look for a

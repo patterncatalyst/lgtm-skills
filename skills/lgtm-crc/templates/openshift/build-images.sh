@@ -23,7 +23,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # Newest UBI with the newest JDK, exact tag. Re-check:
 #   skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25
 # Fallback when ubi10 lacks the runtime: ubi9/openjdk-25 (same JDK).
-BASE_JVM_IMAGE="${BASE_JVM_IMAGE:-registry.access.redhat.com/ubi10/openjdk-25:1.24-15}"
+BASE_JVM_IMAGE="${BASE_JVM_IMAGE:-registry.access.redhat.com/ubi10/openjdk-25:1.24-47}"
 
 require_crc
 oc get project "$NS" >/dev/null 2>&1 || fail "project $NS missing: run ./openshift/install-infra.sh first"

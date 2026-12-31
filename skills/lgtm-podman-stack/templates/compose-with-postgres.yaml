@@ -17,7 +17,7 @@
 services:
   # ─── Observability backend ──────────────────────────────────────────────
   lgtm:
-    image: docker.io/grafana/otel-lgtm:0.36.0
+    image: docker.io/grafana/otel-lgtm:0.44.0
     container_name: lgtm
     ports:
       - "3000:3000"
@@ -33,7 +33,7 @@ services:
       - ./otelcol/config.yaml:/otel-lgtm/otelcol-config.yaml:Z
       - ./grafana/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:Z
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/api/health"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -41,7 +41,7 @@ services:
 
   # ─── Postgres ───────────────────────────────────────────────────────────
   postgres:
-    image: docker.io/library/postgres:18.6-alpine
+    image: docker.io/library/postgres:19.0-alpine
     container_name: postgres
     ports:
       - "5432:5432"

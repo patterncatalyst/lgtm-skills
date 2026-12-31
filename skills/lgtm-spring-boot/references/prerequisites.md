@@ -42,11 +42,11 @@ Set in the Containerfile via `JAVA_OPTS_APPEND`, or pass directly:
 java -XX:+UseShenandoahGC -jar app.jar
 ```
 
-## 3. Maven 3.9
+## 3. Maven 3.10
 
 ```bash
-sdk install maven 3.9.9
-mvn -version    # should show 3.9.9
+sdk install maven 3.10.3
+mvn -version    # should show 3.10.3
 ```
 
 Set the compile target in the POM:
@@ -78,7 +78,7 @@ spring --version
 
 ```bash
 # Scaffold a project via Spring Initializr (requires network access)
-spring init --boot-version=4.1.1 --java-version=25 \
+spring init --boot-version=4.2.1 --java-version=25 \
     --dependencies=web,actuator,validation \
     --group-id=com.example --artifact-id=my-service \
     --name=my-service --package-name=com.example.myservice \
@@ -86,7 +86,7 @@ spring init --boot-version=4.1.1 --java-version=25 \
 
 # Equivalent via curl against start.spring.io
 curl https://start.spring.io/starter.zip \
-    -d bootVersion=4.1.1 -d javaVersion=25 \
+    -d bootVersion=4.2.1 -d javaVersion=25 \
     -d dependencies=web,actuator,validation \
     -d groupId=com.example -d artifactId=my-service \
     -o my-service.zip

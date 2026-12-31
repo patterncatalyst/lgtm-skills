@@ -69,7 +69,9 @@ When invoked, do this in order:
 ## Dependency and platform policy (non-negotiable)
 
 - **Upstream, latest stable, pinned.** Always promote the upstream project's latest stable
-  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. Step
+  release (never a prerelease), surveyed upstream at the start of work, and pin it exactly. When
+  a project publishes LTS and non-LTS lines, take the latest patch of the newest LTS line, never
+  the intermediate release; a project with no LTS label gets the newest GA minor. Step
   back only for an actual incompatibility, and record the hold and its reason next to the pin. A
   "newer than supported" warning or a support matrix that has not caught up is not, on its own, a
   reason to step back. Never a floating tag.

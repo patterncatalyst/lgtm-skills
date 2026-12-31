@@ -42,27 +42,27 @@ Pin exact tags; find and confirm them with skopeo:
 
 ```bash
 skopeo list-tags docker://registry.access.redhat.com/ubi10/python-314-minimal
-skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-15
-skopeo inspect  docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-15
+skopeo list-tags docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47
+skopeo inspect  docker://registry.access.redhat.com/ubi10/openjdk-25:1.24-47
 ```
 
 A missing repo or tag in `list-tags` means that combination is not published
-yet; move to step 2. Tags below were verified 2026-10-09; re-check before use.
+yet; move to step 2. Tags below were verified 2026-12-30; re-check before use.
 
 ## Images by language
 
 | Language | Base image | UBI | Notes |
 |----------|-----------|-----|-------|
-| Java 25 | `registry.access.redhat.com/ubi10/openjdk-25:1.24-15` | **10** | Default JDK, preferred builder; for Spring Boot / Quarkus / Camel fat-jars; fallback `ubi9/openjdk-25:1.24-3` |
-| Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15` | **10** | Smaller; no compiler; use for the final stage |
-| Python 3.14 | `registry.access.redhat.com/ubi10/python-314-minimal:10.2-1791464217` | **10** | UBI 10 has `-minimal` Python only (no compiler); fallback `ubi9/python-314:9.8-1791466446` (full, s2i) |
-| Go (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377` | **10** | Multi-stage: build with `docker.io/library/golang:1.27.2`, copy binary |
-| .NET 10 (SDK) | `registry.access.redhat.com/ubi9/dotnet-100:9.8-1791421718` | 9 | No UBI 10 .NET image yet; SDK for build stage |
-| .NET 10 (runtime) | `registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.8-1791363520` | 9 | ASP.NET Core runtime only |
-| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377` | **10** | Multi-stage: build with GCC 14 image, copy binary |
-| General minimal | `registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377` | **10** | ~30 MB, microdnf, good for compiled binaries |
-| General full | `registry.access.redhat.com/ubi10/ubi:10.2-1791444044` | **10** | ~200 MB, dnf, bash, more tooling |
-| General micro | `registry.access.redhat.com/ubi10/ubi-micro:10.2-1791441953` | **10** | Smallest; no package manager |
+| Java 25 | `registry.access.redhat.com/ubi10/openjdk-25:1.24-47` | **10** | Default JDK, preferred builder; for Spring Boot / Quarkus / Camel fat-jars; fallback `ubi9/openjdk-25:1.24-17` |
+| Java 25 (runtime) | `registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47` | **10** | Smaller; no compiler; use for the final stage |
+| Python 3.14 | `registry.access.redhat.com/ubi10/python-314-minimal:10.3-1797982954` | **10** | UBI 10 has `-minimal` Python only (no compiler); fallback `ubi9/python-314:9.9-1798128494` (full, s2i) |
+| Go (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build with `docker.io/library/golang:1.27.5`, copy binary |
+| .NET 10 (SDK) | `registry.access.redhat.com/ubi9/dotnet-100:9.9-1798065975` | 9 | No UBI 10 .NET image yet; SDK for build stage |
+| .NET 10 (runtime) | `registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.9-1798034142` | 9 | ASP.NET Core runtime only |
+| C++ (runtime) | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | Multi-stage: build on `ubi10/ubi` with gcc-toolset-16, copy binary (a Debian `gcc` image builds against a newer libstdc++ than this runtime has) |
+| General minimal | `registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795` | **10** | ~30 MB, microdnf, good for compiled binaries |
+| General full | `registry.access.redhat.com/ubi10/ubi:10.3-1797916092` | **10** | ~200 MB, dnf, bash, more tooling |
+| General micro | `registry.access.redhat.com/ubi10/ubi-micro:10.3-1797495513` | **10** | Smallest; no package manager |
 
 ## Containerfile patterns
 
@@ -72,7 +72,7 @@ See `templates/Containerfile.multistage-ubi` for the full annotated version. Sum
 
 ```dockerfile
 # Build stage — full JDK + Maven
-FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-15 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25:1.24-47 AS build
 WORKDIR /build
 COPY --chown=185 mvnw .
 COPY --chown=185 .mvn .mvn
@@ -82,7 +82,7 @@ COPY --chown=185 src ./src
 RUN ./mvnw -B -ntp package -DskipTests
 
 # Runtime stage — JRE only, non-root, smaller attack surface
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-15 AS runtime
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24-47 AS runtime
 WORKDIR /deployments
 COPY --from=build --chown=185 /build/target/quarkus-app/ ./
 EXPOSE 8080
@@ -98,7 +98,7 @@ same way under `docker run` as it does under OpenShift's arbitrary-UID policy.
 
 ```dockerfile
 # UBI 10 ships only -minimal Python images; fallback is ubi9/python-314 (same Python)
-FROM registry.access.redhat.com/ubi10/python-314-minimal:10.2-1791464217
+FROM registry.access.redhat.com/ubi10/python-314-minimal:10.3-1797982954
 
 WORKDIR /opt/app-root/src
 COPY requirements.txt .
@@ -112,14 +112,14 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
 ### Go (multi-stage)
 
 ```dockerfile
-FROM docker.io/library/golang:1.27.2 AS build
+FROM docker.io/library/golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /app ./cmd/server
 
-FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795
 COPY --from=build /app /app
 EXPOSE 8080
 CMD ["/app"]
@@ -129,14 +129,14 @@ CMD ["/app"]
 
 ```dockerfile
 # UBI 9 — no ubi10/dotnet-100* image published yet
-FROM registry.access.redhat.com/ubi9/dotnet-100:9.8-1791421718 AS build
+FROM registry.access.redhat.com/ubi9/dotnet-100:9.9-1798065975 AS build
 WORKDIR /src
 COPY *.csproj .
 RUN dotnet restore
 COPY . .
 RUN dotnet publish -c Release -o /app
 
-FROM registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.8-1791363520
+FROM registry.access.redhat.com/ubi9/dotnet-100-aspnet:9.9-1798034142
 WORKDIR /app
 COPY --from=build /app .
 EXPOSE 8080
@@ -146,12 +146,14 @@ ENTRYPOINT ["dotnet", "MyApp.dll"]
 ### C++ (multi-stage)
 
 ```dockerfile
-FROM docker.io/library/gcc:14 AS build
+FROM registry.access.redhat.com/ubi10/ubi:10.3-1797916092 AS build
+RUN dnf -y install gcc-toolset-16-gcc-c++ cmake ninja-build && dnf clean all
+ENV PATH=/opt/rh/gcc-toolset-16/root/usr/bin:$PATH
 WORKDIR /src
 COPY . .
 RUN cmake -B build -G Ninja && cmake --build build
 
-FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1791444377
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.3-1797938795
 COPY --from=build /src/build/server /app
 EXPOSE 8080
 CMD ["/app"]
@@ -161,14 +163,14 @@ CMD ["/app"]
 
 These infrastructure services use their vendor-provided images as-is:
 
-- `docker.io/grafana/otel-lgtm` — LGTM observability stack
-- `docker.io/library/postgres:18.6-alpine` — Postgres (from 18 the image keeps data under `/var/lib/postgresql/18/docker`: mount the volume at `/var/lib/postgresql`, not `/var/lib/postgresql/data`, which 18 refuses; healthchecks use `pg_isready -h 127.0.0.1`)
-- `docker.io/apache/kafka:4.3.1` — Kafka
-- `docker.io/library/redis:8.10.2-alpine` — Redis
-- `docker.io/apicurio/apicurio-registry:3.3.3` — Apicurio schema registry
-- `quay.io/debezium/connect:3.7.0.Final` — Debezium / Kafka Connect
-- `docker.io/ollama/ollama:0.40.2` — Ollama (opt-in profile; heaviest image in the stack)
-- `ghcr.io/open-feature/flagd:v0.17.0` — flagd
+- `docker.io/grafana/otel-lgtm`: LGTM observability stack
+- `docker.io/library/postgres:19.0-alpine`: Postgres (from 18 the image keeps data under a versioned directory, `/var/lib/postgresql/19/docker` for 19: mount the volume at `/var/lib/postgresql`, not `/var/lib/postgresql/data`, which 18 and later refuse; healthchecks use `pg_isready -h 127.0.0.1`)
+- `docker.io/apache/kafka:4.4.0`: Kafka
+- `docker.io/library/redis:8.12.2-alpine`: Redis
+- `docker.io/apicurio/apicurio-registry:3.4.1`: Apicurio schema registry
+- `quay.io/debezium/connect:3.8.0.Final`: Debezium / Kafka Connect
+- `docker.io/ollama/ollama:0.40.26`: Ollama (opt-in profile; heaviest image in the stack)
+- `ghcr.io/open-feature/flagd:v0.20.0`: flagd
 
 Kafka UI (a browser dashboard) is intentionally not included — this stack prefers CLI
 tooling, and Kafka is inspected with `kcat` (a host CLI tool, not a container image).

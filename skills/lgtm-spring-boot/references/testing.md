@@ -25,6 +25,13 @@ Multi-layer test strategy for Spring Boot projects.
     <artifactId>spring-boot-starter-test</artifactId>
     <scope>test</scope>
 </dependency>
+<!-- RestTestClient and @AutoConfigureRestTestClient live in
+     spring-boot-resttestclient, which this starter brings in -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc-test</artifactId>
+    <scope>test</scope>
+</dependency>
 ```
 
 `spring-boot-starter-test` pulls in JUnit Jupiter, Spring Test, AssertJ,
@@ -52,22 +59,30 @@ class GreetingControllerTest {
 ### Pattern: full context test (`@SpringBootTest`)
 
 ```java
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.junit.jupiter.api.Test;
+
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class GreetingApplicationTest {
 
     @Autowired
-    TestRestTemplate restTemplate;
+    RestTestClient client;
 
     @Test
     void helloEndpointReturnsGreeting() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/hello", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).isEqualTo("Hello");
+        client.get().uri("/hello").exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class).isEqualTo("Hello");
     }
 }
 ```
 
-For reactive stacks, swap `TestRestTemplate` for `WebTestClient`.
+`TestRestTemplate` and `RestTemplate` are deprecated in Boot 4.2; use `RestTestClient`
+in tests and `RestClient` in application code. For reactive stacks, use `WebTestClient`.
 
 ### Pattern: Micrometer metric assertion
 
@@ -94,17 +109,24 @@ class MetricsTest {
 ### Pattern: Actuator health check
 
 ```java
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.junit.jupiter.api.Test;
+
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class HealthEndpointTest {
 
     @Autowired
-    TestRestTemplate restTemplate;
+    RestTestClient client;
 
     @Test
     void actuatorHealthReportsUp() {
-        ResponseEntity<String> response = restTemplate.getForEntity("/actuator/health", String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).contains("\"status\":\"UP\"");
+        client.get().uri("/actuator/health").exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class).value(body -> assertThat(body).contains("\"status\":\"UP\""));
     }
 }
 ```
@@ -116,17 +138,17 @@ class HealthEndpointTest {
 ```xml
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>junit-jupiter</artifactId>
+    <artifactId>testcontainers-junit-jupiter</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>postgresql</artifactId>
+    <artifactId>testcontainers-postgresql</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>org.testcontainers</groupId>
-    <artifactId>kafka</artifactId>
+    <artifactId>testcontainers-kafka</artifactId>
     <scope>test</scope>
 </dependency>
 <dependency>
@@ -136,22 +158,11 @@ class HealthEndpointTest {
 </dependency>
 ```
 
-Add to `dependencyManagement` (Testcontainers is not covered by
-`spring-boot-dependencies`):
-
-```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-bom</artifactId>
-            <version>1.20.4</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
-```
+Versions are managed: `spring-boot-dependencies` 4.2.1 imports
+`testcontainers-bom` 2.0.5, so no explicit BOM import is needed. Testcontainers
+2.x prefixes module artifact ids with `testcontainers-` and moved the container
+classes into per-module packages (`org.testcontainers.postgresql.PostgreSQLContainer`,
+`org.testcontainers.kafka.KafkaContainer`).
 
 ### Maven plugin config
 
@@ -185,14 +196,22 @@ connection properties from the running container — no manual
 `@DynamicPropertySource` wiring needed.
 
 ```java
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
 @SpringBootTest
 @Testcontainers
 class OrderRepositoryIT {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:18.6-alpine");
+    static PostgreSQLContainer postgres =
+        new PostgreSQLContainer("postgres:19.0-alpine");
 
     @Autowired
     OrderRepository orderRepository;

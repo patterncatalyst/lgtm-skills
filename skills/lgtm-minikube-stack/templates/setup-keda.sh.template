@@ -20,7 +20,7 @@
 set -euo pipefail
 
 NAMESPACE="keda"
-KEDA_VERSION="${KEDA_VERSION:-2.21.0}"
+KEDA_VERSION="${KEDA_VERSION:-2.21.2}"
 KEDA_HTTP_VERSION="${KEDA_HTTP_VERSION:-0.16.0}"
 # Time the interceptor holds a request for a scaled-from-zero workload to get a
 # Ready replica. 0.12.x called this interceptor.replicas.waitTimeout (20s default);

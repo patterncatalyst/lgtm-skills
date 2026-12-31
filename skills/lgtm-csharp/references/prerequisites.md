@@ -6,11 +6,12 @@ There are no containers in this workflow. Install in this order.
 ## Version matrix (pinned, dated)
 
 Re-verify the newest 10.0.x patch before each release and bump the pin, recording
-the date next to it.
+the date next to it. The SDK pin is the 1xx feature band (10.0.116) to match the
+Red Hat UBI image; 10.0.405 is the newest band on Microsoft's channel.
 
 | Tool | Pin | Verified |
 |---|---|---|
-| .NET SDK | 10.0.113 | 2026-10-29 |
+| .NET SDK | 10.0.116 (runtime 10.0.16) | 2026-12-29 |
 | Language | C# 14 | 2026-10-29 |
 | Target framework | `net10.0` (LTS, supported to Nov 2028) | 2026-10-29 |
 | Test framework | xUnit v3 (GA) | 2026-10-29 |
@@ -27,7 +28,7 @@ management. One copy-pasteable block for Fedora 44:
 
 ```bash
 sudo dnf install -y dotnet-sdk-10.0
-dotnet --version        # should report 10.0.x (pin is 10.0.113)
+dotnet --version        # should report 10.0.x (pin is 10.0.116, runtime 10.0.16)
 dotnet --list-sdks      # confirm a 10.0.x SDK is present
 ```
 
@@ -39,9 +40,9 @@ Fedora's package gives the newest 10.0.x it carries. To pin an exact SDK into
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
 chmod +x /tmp/dotnet-install.sh
-/tmp/dotnet-install.sh --version 10.0.113 --install-dir "$HOME/.dotnet"
+/tmp/dotnet-install.sh --version 10.0.116 --install-dir "$HOME/.dotnet"
 export PATH="$HOME/.dotnet:$PATH"        # add to ~/.bashrc or ~/.zshrc
-dotnet --version                         # 10.0.113
+dotnet --version                         # 10.0.116
 ```
 
 Pin the SDK for a repo with a `global.json` at the root so every contributor and CI
@@ -50,7 +51,7 @@ run resolves the same SDK:
 ```json
 {
   "sdk": {
-    "version": "10.0.113",
+    "version": "10.0.116",
     "rollForward": "latestFeature"
   },
   "test": {

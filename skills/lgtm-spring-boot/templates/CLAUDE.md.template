@@ -10,7 +10,7 @@
 |---|---|
 | Framework | Spring Boot {{SPRING_BOOT_VERSION}} |
 | Language | Java 25 |
-| Build | Maven 3.9 |
+| Build | Maven 3.10 |
 | Observability | OpenTelemetry + Micrometer |
 | Container | UBI 10 (`openjdk-25-runtime`) |
 

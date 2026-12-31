@@ -38,7 +38,7 @@
 services:
   # ─── Observability backend (always on) ──────────────────────────────────
   lgtm:
-    image: docker.io/grafana/otel-lgtm:0.36.0
+    image: docker.io/grafana/otel-lgtm:0.44.0
     container_name: lgtm
     ports:
       - "3000:3000"      # Grafana UI
@@ -55,7 +55,7 @@ services:
       - ./otelcol/config.yaml:/otel-lgtm/otelcol-config.yaml:Z
       - ./grafana/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:Z
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/api/health"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -96,7 +96,7 @@ services:
 
   # ─── Postgres (profile: postgres) ───────────────────────────────────────
   postgres:
-    image: docker.io/library/postgres:18.6-alpine
+    image: docker.io/library/postgres:19.0-alpine
     container_name: postgres
     profiles: ["postgres"]
     ports:
@@ -125,7 +125,7 @@ services:
 
   # ─── Kafka, KRaft mode (profile: kafka) ─────────────────────────────────
   kafka:
-    image: docker.io/apache/kafka:4.3.1
+    image: docker.io/apache/kafka:4.4.0
     container_name: kafka
     profiles: ["kafka"]
     ports:
@@ -170,13 +170,13 @@ services:
   # APICURIO_STORAGE_KIND=sql and the APICURIO_STORAGE_SQL_KIND / datasource
   # envs, and add postgres to depends_on (requires the `postgres` profile too).
   apicurio:
-    image: docker.io/apicurio/apicurio-registry:3.3.3
+    image: docker.io/apicurio/apicurio-registry:3.4.1
     container_name: apicurio
     profiles: ["apicurio"]
     ports:
       - "8081:8080"     # REST API + web console
     environment:
-      - APICURIO_STORAGE_KIND=mem
+      # No storage env: 3.x defaults to in-memory H2 (APICURIO_STORAGE_KIND=mem is rejected)
       # OTel: Apicurio is a Quarkus app, so it takes the same env vars
       - QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
       - QUARKUS_OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
@@ -192,7 +192,7 @@ services:
   # CPU-only by default. See references/known-issues.md for GPU passthrough
   # (Linux + NVIDIA Container Toolkit) and the Apple Silicon caveat.
   ollama:
-    image: docker.io/ollama/ollama:0.40.2
+    image: docker.io/ollama/ollama:0.40.26
     container_name: ollama
     profiles: ["ollama"]
     ports:
@@ -201,7 +201,7 @@ services:
       - ollama-data:/root/.ollama:Z
     mem_limit: 8g
     healthcheck:
-      test: ["CMD", "curl", "-sf", "http://localhost:11434/api/tags"]
+      test: ["CMD", "ollama", "list"]
       interval: 10s
       timeout: 5s
       retries: 12
