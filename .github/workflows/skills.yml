@@ -58,6 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           find skills scripts -name '*.sh' -print0 | xargs -0 shellcheck --severity=error
+      - name: lgtm-idiomatic-review scanner self-test
+        run: bash skills/lgtm-idiomatic-review/scripts/self-test.sh
       - name: host identifiers (lgtm-host-scrub)
         run: |
           set -euo pipefail

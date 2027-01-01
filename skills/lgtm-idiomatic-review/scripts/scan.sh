@@ -14,7 +14,7 @@
 #   --files                print per-file hit totals instead of per-pattern
 #   --ext LIST             comma-separated extensions to scan; a leading + appends to the default
 #                          (default: py,java,yaml,yml,properties,xml,tpl,cs,csproj,go,
-#                          cpp,cc,cxx,hpp,hh,hxx,h,cmake; e.g. --ext +md to also scan code
+#                          cpp,cc,cxx,hpp,hh,hxx,h,cmake,rs; e.g. --ext +md to also scan code
 #                          fenced inside Markdown tutorial pages)
 #   --exclude NAME         prune a directory or file name (repeatable); _plans is pruned by default
 #   --patterns FILE        extra TSV patterns (same format as patterns.tsv); repeatable
@@ -22,6 +22,15 @@
 #
 # Generated code (*.pb.go, *.pb.cc, *.pb.h, *.g.cs, *.Designer.cs) and build output
 # (target, build, bin, obj, cmake-build-*) are skipped.
+#
+# Rust: .rs files and Cargo.toml are scanned. Rust test code is not: a file named
+# build.rs or tests.rs, a file with a #![cfg(test)] line, a .rs file under a tests/
+# or benches/ directory inside a crate (a directory tree with a Cargo.toml above it),
+# and a column-0 `#[cfg(test)] mod name {` block to the end of its file are all
+# skipped, so unwrap and expect in tests are ignored. The test-region rule is a
+# heuristic and errs toward missed findings.
+#
+# A pattern row may carry a 7th column, `unless`: a matching output line is dropped.
 #
 # Read-only: the tree is never modified. This scanner is deliberately
 # conservative — it carries only anti-patterns that rarely false-positive.
@@ -32,7 +41,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 pattern_files=("$here/patterns.tsv")
 tier=all; hits=""; mode=summary; fail=0
-default_exts="py,java,yaml,yml,properties,xml,tpl,cs,csproj,go,cpp,cc,cxx,hpp,hh,hxx,h,cmake"
+default_exts="py,java,yaml,yml,properties,xml,tpl,cs,csproj,go,cpp,cc,cxx,hpp,hh,hxx,h,cmake,rs"
 exts="$default_exts"
 excludes=(_plans)
 roots=()
@@ -46,7 +55,7 @@ while [[ $# -gt 0 ]]; do
     --exclude)  excludes+=("$2"); shift 2 ;;
     --patterns) pattern_files+=("$2"); shift 2 ;;
     --fail)     fail=1; shift ;;
-    -h|--help)  sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help)  sed -n '2,38p' "$0" | sed 's/^# \?//'; exit 0 ;;
     -*)         echo "unknown option: $1" >&2; exit 2 ;;
     *)          roots+=("$1"); shift ;;
   esac
@@ -69,7 +78,7 @@ trap 'rm -rf "$mirror" "$out"' EXIT
 find_args=()
 IFS=',' read -ra ext_list <<< "$exts"
 for e in "${ext_list[@]}"; do find_args+=(-o -name "*.$e"); done
-find_args+=(-o -name Containerfile -o -name Dockerfile -o -name CMakeLists.txt)
+find_args+=(-o -name Containerfile -o -name Dockerfile -o -name CMakeLists.txt -o -name Cargo.toml)
 find_args=("${find_args[@]:1}")
 prune_args=()
 for x in .git node_modules _site vendor target dist build .bundle .jekyll-cache \
@@ -78,6 +87,24 @@ for x in .git node_modules _site vendor target dist build .bundle .jekyll-cache 
 done
 prune_args=("${prune_args[@]:1}")
 
+# A Rust file is test code when it is named build.rs or tests.rs, carries an inner
+# #![cfg(test)], or sits under a tests/ or benches/ directory whose parent chain
+# (inside the same tree) holds a Cargo.toml.
+rust_is_test_file() {
+  local f="$1" b d
+  b="$(basename "$f")"
+  [[ "$b" == build.rs || "$b" == tests.rs ]] && return 0
+  grep -qE '^#!\[cfg\(test\)\]' "$f" 2>/dev/null && return 0
+  d="$(dirname "$f")"
+  while [[ "$d" != / && "$d" != . && -n "$d" ]]; do
+    if [[ "$(basename "$d")" == tests || "$(basename "$d")" == benches ]] && [[ -f "$(dirname "$d")/Cargo.toml" ]]; then
+      return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
 while IFS= read -r -d '' f; do
   if [[ ${#roots[@]} -eq 1 && -d "${roots[0]}" ]]; then
     rel="$(realpath --relative-to="${roots[0]}" "$f")"
@@ -85,31 +112,55 @@ while IFS= read -r -d '' f; do
     rel="$(realpath --relative-to=. "$f")"; rel="${rel#../}"; rel="${rel//..\//}"
   fi
   mkdir -p "$mirror/$(dirname "$rel")"
-  cp "$f" "$mirror/$rel"
+  if [[ "$f" == *.rs ]]; then
+    rust_is_test_file "$f" && continue
+    awk '
+      held {
+        held = 0
+        if ($0 ~ /^(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) { skip = 1; print ""; print ""; next }
+        print held_line
+      }
+      skip { print ""; next }
+      /^#\[cfg\(test\)\]/ { held = 1; held_line = $0; next }
+      { print }
+      END { if (held) print held_line }
+    ' "$f" > "$mirror/$rel"
+  else
+    cp "$f" "$mirror/$rel"
+  fi
 done < <(find "${roots[@]}" \( "${prune_args[@]}" \) -prune \
   -o -type f \( "${find_args[@]}" \) ! -name '*.min.js' ! -name 'package-lock.json' \
   ! -name '*.pb.go' ! -name '*.pb.cc' ! -name '*.pb.h' ! -name '*.g.cs' ! -name '*.Designer.cs' -print0)
 
-# --- Load patterns: tier \t case \t label \t regex [\t only [\t if]]
-tiers=(); cases=(); labels=(); regexes=(); onlys=(); ifs=()
+# --- Load patterns: tier \t case \t label \t regex [\t only [\t if [\t unless]]]
+tiers=(); cases=(); labels=(); regexes=(); onlys=(); ifs=(); unlesses=()
 for pf in "${pattern_files[@]}"; do
   [[ -f "$pf" ]] || { echo "patterns file not found: $pf" >&2; exit 2; }
-  while IFS=$'\t' read -r t c l r x y; do
+  while IFS=$'\t' read -r t c l r x y z; do
     [[ -z "$t" || "$t" == \#* ]] && continue
     [[ "$tier" != all && "$t" != "$tier" ]] && continue
     [[ "${x:-}" == - ]] && x=""
-    tiers+=("$t"); cases+=("$c"); labels+=("$l"); regexes+=("$r"); onlys+=("${x:-}"); ifs+=("${y:-}")
+    [[ "${y:-}" == - ]] && y=""
+    tiers+=("$t"); cases+=("$c"); labels+=("$l"); regexes+=("$r"); onlys+=("${x:-}"); ifs+=("${y:-}"); unlesses+=("${z:-}")
   done < "$pf"
 done
 
-grep_pat() {  # grep_pat INDEX [-o]  -- with -o, print a ~70-char excerpt around each hit
+grep_pat() {  # grep_pat INDEX [-o]  -- hits for one pattern; optional 7th column drops matching lines
+  if [[ -n "${unlesses[$1]}" ]]; then
+    grep_pat_raw "$@" | grep -vE -e "${unlesses[$1]}" || true
+  else
+    grep_pat_raw "$@"
+  fi
+}
+
+grep_pat_raw() {  # grep_pat_raw INDEX [-o]  -- with -o, print a ~70-char excerpt around each hit
   local i="$1" re="${regexes[$1]}" opt=()
   local ci=(); [[ "${cases[$i]}" == i ]] && ci=(-i)
-  local inc=()  # optional 5th column: extensions (py) or exact file names (CMakeLists.txt)
+  local inc=()  # optional 5th column: extensions (py) or exact file names (CMakeLists.txt, Containerfile, Dockerfile)
   if [[ -n "${onlys[$i]}" ]]; then
     local e; IFS=',' read -ra _exts <<< "${onlys[$i]}"
     for e in "${_exts[@]}"; do
-      if [[ "$e" == *.* ]]; then inc+=("--include=$e"); else inc+=("--include=*.$e"); fi
+      if [[ "$e" == *.* || "$e" == Containerfile || "$e" == Dockerfile ]]; then inc+=("--include=$e"); else inc+=("--include=*.$e"); fi
     done
   fi
   if [[ "${2:-}" == -o ]]; then opt=(-o); re=".{0,70}(${re}).{0,70}"; fi
