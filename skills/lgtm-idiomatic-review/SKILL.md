@@ -138,8 +138,9 @@ Rust test code is skipped by a heuristic that can miss or over-report: a column-
 `cfg(all(test, ..))`) to the end of the file, `tests/` and `benches/` inside a crate,
 `build.rs`, `tests.rs` and files with `#![cfg(test)]`. So `unwrap` and `expect` in
 tests usually do not appear, code after a column-0 test module is not scanned, and
-an indented `#[cfg(test)]` inside an `impl` is scanned. A Rust workspace also gets `Cargo.toml`, Containerfile and workflow rows
-(for example `cargo` without `--locked`). Run `scripts/self-test.sh` after changing
+an indented `#[cfg(test)]` inside an `impl` is scanned. A Rust workspace also gets
+`Cargo.toml`, Containerfile and workflow rows (for example `cargo` without
+`--locked`). Run `scripts/self-test.sh` after changing
 the scanner or the pattern table.
 
 `ban` = a clear anti-pattern, rewrite by default. `watch` = review by hand; many
@@ -166,8 +167,9 @@ function after editing.
 **6. Verify.** Re-run the scanner (ban-tier near zero, each survivor kept for a
 stated reason). Then run the project's own gate: `tests/verify.sh`, `mvn test`,
 `pytest`, `helm lint`, `kustomize build`, `cargo clippy --locked --all-targets` and
-`cargo test --locked` for Rust, whatever the project uses. Confirm it still passes. An idiom fix that breaks a test was a behavior change
-in disguise; revert it and escalate.
+`cargo test --locked` for Rust, whatever the project uses. Confirm it still passes.
+An idiom fix that breaks a test was a behavior change in disguise; revert it and
+escalate.
 
 **7. Commit** as `refactor(scope):` for structure, `fix(scope):` for a
 deprecated-API correction, or `style(scope):` for style-only, with a body that

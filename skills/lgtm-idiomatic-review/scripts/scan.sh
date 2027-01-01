@@ -27,7 +27,7 @@
 # that can miss or over-report: a file named build.rs or tests.rs, a file with a
 # #![cfg(test)] line, and a .rs file under a tests/ or benches/ directory inside a
 # crate (a Cargo.toml in the parent, looked for only below the scan root) are skipped.
-# In a .rs file a column-0 `#[cfg(test)]` (also cfg(all(test, ..)) and cfg(any(test, ..)))
+# In a .rs file a column-0 `#[cfg(test)]` (also cfg(all(test, ..)); cfg(any(test, ..)) is scanned)
 # followed, possibly after more #[..] attribute lines, by `mod name {` blanks everything
 # from there to the end of the file, so code after a column-0 test module is not
 # scanned. An indented #[cfg(test)] (inside an impl) and a src/tests/ directory without
@@ -146,7 +146,7 @@ while IFS= read -r -d '' f; do
         nbuf = 0
       }
       skip { print ""; next }
-      /^#\[cfg\(((all|any)\()?test[,)]/ {
+      /^#\[cfg\((all\()?test[,)]/ {
         rest = $0
         sub(/^#\[cfg\([^]]*\)\][[:space:]]*/, "", rest)
         if (is_mod(rest)) { skip = 1; print ""; next }
@@ -177,16 +177,21 @@ done
 
 grep_pat() {  # grep_pat INDEX [-o]  -- hits for one pattern; optional 7th column drops hits whose full line matches
   if [[ -n "${unlesses[$1]}" ]]; then
-    if [[ "${2:-}" == -o ]]; then
-      # `unless` must see the whole line, not the +/-70-char excerpt: keep the file:line
-      # keys that survive on full lines, then filter the excerpts by those keys.
-      local keys
-      keys="$(grep_pat_raw "$1" | grep -vE -e "${unlesses[$1]}" | cut -d: -f1,2 || true)"
-      [[ -z "$keys" ]] && return 0
-      grep_pat_raw "$@" | awk -F: 'NR == FNR { k[$0]; next } (($1 ":" $2) in k)' <(printf '%s\n' "$keys") - || true
-    else
-      grep_pat_raw "$@" | grep -vE -e "${unlesses[$1]}" || true
-    fi
+    # `unless` must see the whole line (not the +/-70-char excerpt) and never the path.
+    # grep -Z ends the file name at a NUL, so a ':' in a directory name cannot confuse
+    # the file/line keys.
+    local -A keep=()
+    local p rest n
+    while IFS= read -r -d '' p && IFS= read -r rest; do
+      n="${rest%%:*}"
+      if ! grep -qE -e "${unlesses[$1]}" <<< "${rest#*:}"; then keep["$p:$n"]=1; fi
+    done < <(RAW_Z=1 grep_pat_raw "$1")
+    [[ ${#keep[@]} -eq 0 ]] && return 0
+    while IFS= read -r -d '' p && IFS= read -r rest; do
+      n="${rest%%:*}"
+      [[ -n "${keep["$p:$n"]:-}" ]] && printf '%s:%s\n' "$p" "$rest"
+    done < <(RAW_Z=1 grep_pat_raw "$@")
+    return 0
   else
     grep_pat_raw "$@"
   fi
@@ -195,6 +200,7 @@ grep_pat() {  # grep_pat INDEX [-o]  -- hits for one pattern; optional 7th colum
 grep_pat_raw() {  # grep_pat_raw INDEX [-o]  -- with -o, print a ~70-char excerpt around each hit
   local i="$1" re="${regexes[$1]}" opt=()
   local ci=(); [[ "${cases[$i]}" == i ]] && ci=(-i)
+  local zf=(); [[ -n "${RAW_Z:-}" ]] && zf=(-Z)
   local inc=()  # optional 5th column: extensions (py) or exact file names (CMakeLists.txt, Containerfile, Dockerfile)
   if [[ -n "${onlys[$i]}" ]]; then
     local e; IFS=',' read -ra _exts <<< "${onlys[$i]}"
@@ -208,10 +214,10 @@ grep_pat_raw() {  # grep_pat_raw INDEX [-o]  -- with -o, print a ~70-char excerp
     local -a in_scope=()
     mapfile -t in_scope < <(grep -rlE "${inc[@]}" -e "${ifs[$i]}" "$mirror" 2>/dev/null || true)
     [[ ${#in_scope[@]} -eq 0 ]] && return 0
-    grep -HnE "${ci[@]}" "${opt[@]}" -e "$re" -- "${in_scope[@]}" 2>/dev/null || true
+    grep -HnE "${zf[@]}" "${ci[@]}" "${opt[@]}" -e "$re" -- "${in_scope[@]}" 2>/dev/null || true
     return 0
   fi
-  grep -rnE "${ci[@]}" "${opt[@]}" "${inc[@]}" -e "$re" "$mirror" 2>/dev/null || true
+  grep -rnE "${zf[@]}" "${ci[@]}" "${opt[@]}" "${inc[@]}" -e "$re" "$mirror" 2>/dev/null || true
 }
 
 ban_hits=0
@@ -250,7 +256,7 @@ case "$mode" in
       [[ -z "$res" ]] && continue
       [[ "${tiers[$i]}" == ban ]] && ban_hits=$((ban_hits + $(printf '%s\n' "$res" | wc -l)))
       echo "## [${tiers[$i]}] ${labels[$i]}"
-      printf '%s\n' "$res" | awk -F: '!seen[$1":"$2]++'
+      printf '%s\n' "$res" | awk '{ match($0, /:[0-9]+:/); k = substr($0, 1, RSTART + RLENGTH - 1) } !seen[k]++'
       echo
     done
     ;;

@@ -17,9 +17,10 @@ Where a rule is greppable, `scripts/scan.sh` carries it; the rest is read by han
 ## `?` with typed errors, no `unwrap` in service code (structure)
 
 Service code returns `Result` and propagates with `?`. `.unwrap()` turns a
-recoverable condition into a panic. Tokio catches the panic: it aborts the task or
-the request, and with `panic = "abort"` in the profile it ends the process. Scanner: `.unwrap()` outside tests is ban tier, `.expect()`
-is watch tier.
+recoverable condition into a panic. In a spawned task (an axum handler runs in one)
+tokio catches the panic and ends that task or request; in `main`, or with
+`panic = "abort"`, it ends the process. Scanner: `.unwrap()` outside tests is ban
+tier, `.expect()` is watch tier.
 
 ```rust
 // before
@@ -281,7 +282,8 @@ does not lose the record. Two ways to do that:
 
 - `enable.auto.commit=false` and `commit_message` after processing.
 - `enable.auto.offset.store=false` with auto commit on, and
-  `store_offset_from_message(&msg)` after processing; librdkafka commits stored offsets in the background.
+  `store_offset_from_message(&msg)` after processing; librdkafka commits stored
+  offsets in the background.
 
 `enable.auto.commit=true` with the default automatic offset store can commit an
 offset before the handler finished. The scanner reports the setting as watch tier.
@@ -364,8 +366,8 @@ static PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z]+$").expect
 ```
 
 `std::sync::OnceLock` is stable since 1.70 and `LazyLock` since 1.80; together they
-replace `lazy_static` and most uses of `once_cell`. Scanner: `lazy_static` is ban tier and `once_cell` is
-watch tier. Use `Arc<str>` or `Arc<T>` for immutable shared data and avoid a `Mutex`
+replace `lazy_static` and most uses of `once_cell`. Scanner: `lazy_static` is ban
+tier and `once_cell` is watch tier. Use `Arc<str>` or `Arc<T>` for immutable shared data and avoid a `Mutex`
 when an atomic or a channel does the job.
 
 ## Configuration (structure)
@@ -443,7 +445,10 @@ ENTRYPOINT ["/usr/local/bin/app"]
   an environment assignment or a `+toolchain`. Only files named exactly
   `Containerfile` or `Dockerfile` are picked up; a variant such as
   `Containerfile.build` is not. Keep each cargo command on one
-  line so the check can see its flags.
+  line so the check can see its flags. The `--locked`/`--frozen` exemption applies to
+  the whole line, so a second command on the same line is not checked:
+  `RUN cargo fetch --locked && cargo build --release` passes. Use one cargo command
+  per `RUN` line; the scanner does not check each `&&` segment.
 - A `deps` stage that compiles against placeholder sources keeps the compiled
   dependencies in a layer; editing application code rebuilds only the application.
   `--offline` in the second stage proves it resolves nothing new.
@@ -456,9 +461,10 @@ ENTRYPOINT ["/usr/local/bin/app"]
 - Unit tests sit in a `#[cfg(test)] mod tests` at the end of the file they cover;
   integration tests live under `tests/`. The scanner skips both with a heuristic that
   can miss or over-report, so `unwrap` and `expect` in tests usually do not appear.
-  It blanks a column-0 `#[cfg(test)]` module (also `cfg(all(test, ..))` and
-  `cfg(any(test, ..))`, and after other attributes) through the end of the file, so
-  code placed after that module is not scanned. An indented `#[cfg(test)]` inside an
+  It blanks a column-0 `#[cfg(test)]` module (also `cfg(all(test, ..))`
+  and after other attributes) through the end of the file, so code placed after that
+  module is not scanned. `cfg(any(test, ..))` modules compile into non-test builds,
+  so they are scanned. An indented `#[cfg(test)]` inside an
   `impl` is scanned, and so is a `src/tests/` directory that has no `Cargo.toml` of
   its own.
 - Clippy agrees when `clippy.toml` sets `allow-unwrap-in-tests` and

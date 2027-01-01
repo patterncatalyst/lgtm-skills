@@ -308,7 +308,17 @@ EOF
   t="$work/case-k"; mkdir -p "$t/src"
   printf 'fn prod() {}\n\n#[cfg(all(test, feature = "x"))]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/lib.rs"
   printf 'fn prod() {}\n\n#[cfg(any(test, debug_assertions))]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/other.rs"
+  expect_label "$t" '.unwrap() outside tests' 1   # any(test, ..) compiles into non-test builds
+  t="$work/case-k2"; mkdir -p "$t/src"
+  printf 'fn prod() {}\n\n#[cfg(all(test, feature = "x"))]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/lib.rs"
   expect_label "$t" '.unwrap() outside tests' 0
+
+  # A ':' in a directory name must not break the `unless` keys: line 2 has --locked
+  # and is dropped, line 3 lacks it and is the only hit.
+  t="$work/case-colon/we:ird"; mkdir -p "$t"
+  printf 'FROM scratch\nRUN cargo build --locked --release\nRUN cargo build --release\n' > "$t/Containerfile"
+  out2="$(bash "$scan" --hits all "$work/case-colon")"
+  if [[ "$out2" == *"we:ird/Containerfile:3:"* && "$out2" != *"Containerfile:2:"* && "$(grep -c 'Containerfile:' <<< "$out2")" == 1 ]]; then ok "colon in dir name: --hits all shows line 3 only"; else bad "colon in dir name: output: $out2"; fi
 
   # A scan root that is itself named tests/ is scanned even when its parent has a Cargo.toml.
   t="$work/case-l"; mkdir -p "$t/tests"
