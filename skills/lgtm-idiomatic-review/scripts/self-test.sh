@@ -104,7 +104,8 @@ async fn handler(Json(body): Json<Body>) {
     eprintln!("not flagged");
     log::info!("x");
     env_logger::init();
-    info!(format!("x"));
+    info!("{}", format!("x"));
+    let q2 = sqlx::query(AssertSqlSafe(format!("select {}", x)));
     let e = f().map_err(|e| e.to_string());
 }
 EOF
@@ -112,6 +113,9 @@ EOF
   cat > "$bad_dir/Containerfile" <<'EOF'
 FROM docker.io/library/rust:1.101.0-slim-bookworm
 RUN cargo build --release
+RUN --mount=type=cache,target=/x cargo build --release
+CARGO_TERM_COLOR=always cargo build
+RUN cargo +nightly build
 EOF
 
   cat > "$bad_dir/.github/workflows/ci.yml" <<'EOF'
@@ -155,6 +159,10 @@ async fn create(payload: Result<Json<Dto>, JsonRejection>) -> Result<(), AppErro
     tokio::time::sleep(std::time::Duration::from_millis(1)).await;
     consumer.commit_message(&m, CommitMode::Async)?;
     info!(order = %dto.id, "placed");
+    info!("started {count}");
+    let failure = Some(e);
+    failure = Some(e);
+    log = vec![1];
     eprintln!("stderr is fine");
     Ok(())
 }
@@ -187,6 +195,8 @@ jobs:
     steps:
       - name: cargo clippy
         run: cargo clippy --locked --all-targets
+      - name: cargo clippy
+      - run: cargo fmt --check
 EOF
 
   # Every Rust row in patterns.tsv is exercised below.
@@ -207,7 +217,7 @@ EOF
   expect_label "$bad_dir" 'axum::Server' 1
   expect_label "$bad_dir" 'plain axum extractor' 1
   expect_label "$bad_dir" 'one #[derive] with FromRow' 1
-  expect_label "$bad_dir" 'SQL built with format!' 1
+  expect_label "$bad_dir" 'SQL built with format!' 2
   expect_label "$bad_dir" 'sqlx query! macros' 1
   expect_label "$bad_dir" 'Arc around a handle' 1
   expect_label "$bad_dir" 'std::thread::sleep in async' 1
@@ -224,7 +234,7 @@ EOF
   expect_label "$bad_dir" 'unsafe in example code' 1
   expect_label "$bad_dir" 'extern crate' 1
   expect_label "$bad_dir" 'edition older than 2024' 1
-  expect_label "$bad_dir" 'cargo without --locked' 2
+  expect_label "$bad_dir" 'cargo without --locked' 5
 
   expect_total "$good_dir" 0 "good fixture total"
 
@@ -273,6 +283,44 @@ EOF
   expect_label "$t" 'cargo without --locked' 1
   printf 'FROM scratch\nRUN cargo build --locked --release\n' > "$t/Containerfile"
   expect_label "$t" 'cargo without --locked' 0
+
+  # A long line whose --locked sits past the +/-70-char excerpt window: summary and
+  # --hits must agree, because `unless` is applied to the whole line.
+  t="$work/case-h"; mkdir -p "$t"
+  printf 'FROM scratch\nRUN cargo build --release --target x86_64-unknown-linux-gnu --bin service-with-a-long-name --features "alpha,beta,gamma,delta,epsilon" --jobs 4 --locked\n' > "$t/Containerfile"
+  expect_label "$t" 'cargo without --locked' 0
+  local rc2=0 out2
+  out2="$(bash "$scan" --hits all --fail "$t")" || rc2=$?
+  if [[ "$rc2" == 0 && -z "$out2" ]]; then ok "long line with trailing --locked: --hits all --fail exits 0 with no hits"; else bad "long line with trailing --locked: --hits exit $rc2, output: $out2"; fi
+  printf 'FROM scratch\nRUN cargo build --release --target x86_64-unknown-linux-gnu --bin service-with-a-long-name --features "alpha,beta,gamma,delta,epsilon" --jobs 4\n' > "$t/Containerfile"
+  rc2=0; out2="$(bash "$scan" --hits cargo --fail "$t")" || rc2=$?
+  if [[ "$rc2" == 1 && "$out2" == *"cargo without --locked"* ]]; then ok "long line without --locked: --hits exits 1 with a hit"; else bad "long line without --locked: --hits exit $rc2"; fi
+
+  # More test-region shapes.
+  t="$work/case-i"; mkdir -p "$t/src"
+  printf 'fn prod() {}\n\n#[cfg(test)]\n#[allow(clippy::unwrap_used)]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/lib.rs"
+  expect_label "$t" '.unwrap() outside tests' 0
+
+  t="$work/case-j"; mkdir -p "$t/src"
+  printf 'fn prod() {}\n\n#[cfg(test)] mod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/lib.rs"
+  expect_label "$t" '.unwrap() outside tests' 0
+
+  t="$work/case-k"; mkdir -p "$t/src"
+  printf 'fn prod() {}\n\n#[cfg(all(test, feature = "x"))]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/lib.rs"
+  printf 'fn prod() {}\n\n#[cfg(any(test, debug_assertions))]\nmod tests {\n    fn t() { x.unwrap(); }\n}\n' > "$t/src/other.rs"
+  expect_label "$t" '.unwrap() outside tests' 0
+
+  # A scan root that is itself named tests/ is scanned even when its parent has a Cargo.toml.
+  t="$work/case-l"; mkdir -p "$t/tests"
+  printf '[package]\nname = "l"\n' > "$t/Cargo.toml"
+  printf 'fn it() { x.unwrap(); }\n' > "$t/tests/it.rs"
+  expect_label "$t/tests" '.unwrap() outside tests' 1
+  expect_label "$t" '.unwrap() outside tests' 0
+
+  # A src/tests/ directory without its own Cargo.toml is scanned.
+  t="$work/case-m"; mkdir -p "$t/src/tests"
+  printf 'fn it() { x.unwrap(); }\n' > "$t/src/tests/mod.rs"
+  expect_label "$t" '.unwrap() outside tests' 1
 
   # Gate exit codes.
   local rc

@@ -23,14 +23,18 @@
 # Generated code (*.pb.go, *.pb.cc, *.pb.h, *.g.cs, *.Designer.cs) and build output
 # (target, build, bin, obj, cmake-build-*) are skipped.
 #
-# Rust: .rs files and Cargo.toml are scanned. Rust test code is not: a file named
-# build.rs or tests.rs, a file with a #![cfg(test)] line, a .rs file under a tests/
-# or benches/ directory inside a crate (a directory tree with a Cargo.toml above it),
-# and a column-0 `#[cfg(test)] mod name {` block to the end of its file are all
-# skipped, so unwrap and expect in tests are ignored. The test-region rule is a
-# heuristic and errs toward missed findings.
+# Rust: .rs files and Cargo.toml are scanned. Rust test code is skipped by a heuristic
+# that can miss or over-report: a file named build.rs or tests.rs, a file with a
+# #![cfg(test)] line, and a .rs file under a tests/ or benches/ directory inside a
+# crate (a Cargo.toml in the parent, looked for only below the scan root) are skipped.
+# In a .rs file a column-0 `#[cfg(test)]` (also cfg(all(test, ..)) and cfg(any(test, ..)))
+# followed, possibly after more #[..] attribute lines, by `mod name {` blanks everything
+# from there to the end of the file, so code after a column-0 test module is not
+# scanned. An indented #[cfg(test)] (inside an impl) and a src/tests/ directory without
+# its own Cargo.toml are scanned.
 #
-# A pattern row may carry a 7th column, `unless`: a matching output line is dropped.
+# A pattern row may carry a 7th column, `unless`: a hit whose full source line matches it
+# is dropped.
 #
 # Read-only: the tree is never modified. This scanner is deliberately
 # conservative — it carries only anti-patterns that rarely false-positive.
@@ -55,7 +59,7 @@ while [[ $# -gt 0 ]]; do
     --exclude)  excludes+=("$2"); shift 2 ;;
     --patterns) pattern_files+=("$2"); shift 2 ;;
     --fail)     fail=1; shift ;;
-    -h|--help)  sed -n '2,38p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help)  sed -n '2,41p' "$0" | sed 's/^# \?//'; exit 0 ;;
     -*)         echo "unknown option: $1" >&2; exit 2 ;;
     *)          roots+=("$1"); shift ;;
   esac
@@ -88,21 +92,35 @@ done
 prune_args=("${prune_args[@]:1}")
 
 # A Rust file is test code when it is named build.rs or tests.rs, carries an inner
-# #![cfg(test)], or sits under a tests/ or benches/ directory whose parent chain
-# (inside the same tree) holds a Cargo.toml.
-rust_is_test_file() {
-  local f="$1" b d
+# #![cfg(test)], or sits under a tests/ or benches/ directory whose parent holds a
+# Cargo.toml. The upward walk covers only directories strictly below the scan root,
+# so scanning a directory that is itself named tests/ still scans its files.
+rust_is_test_file() {  # rust_is_test_file FILE STOPDIR
+  local f="$1" stop="$2" b d
   b="$(basename "$f")"
   [[ "$b" == build.rs || "$b" == tests.rs ]] && return 0
   grep -qE '^#!\[cfg\(test\)\]' "$f" 2>/dev/null && return 0
   d="$(dirname "$f")"
-  while [[ "$d" != / && "$d" != . && -n "$d" ]]; do
+  while [[ "$d" != / && "$d" != . && -n "$d" && "$d" != "$stop" ]]; do
     if [[ "$(basename "$d")" == tests || "$(basename "$d")" == benches ]] && [[ -f "$(dirname "$d")/Cargo.toml" ]]; then
       return 0
     fi
     d="$(dirname "$d")"
   done
   return 1
+}
+
+# The root that contains a file: the root itself when it is a directory holding the
+# file, or the file's own directory when the file was named directly.
+scan_root_of() {
+  local f="$1" r ar
+  for r in "${roots[@]}"; do
+    if [[ -d "$r" ]]; then
+      ar="$(realpath "$r")"
+      [[ "$f" == "$ar"/* ]] && { printf '%s' "$ar"; return 0; }
+    fi
+  done
+  dirname "$f"
 }
 
 while IFS= read -r -d '' f; do
@@ -113,17 +131,29 @@ while IFS= read -r -d '' f; do
   fi
   mkdir -p "$mirror/$(dirname "$rel")"
   if [[ "$f" == *.rs ]]; then
-    rust_is_test_file "$f" && continue
+    rust_is_test_file "$(realpath "$f")" "$(scan_root_of "$(realpath "$f")")" && continue
     awk '
+      function is_mod(l) { return l ~ /^(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/ }
       held {
+        if ($0 ~ /^[[:space:]]*#\[/) { buf[nbuf++] = $0; next }   # more attributes: keep holding
         held = 0
-        if ($0 ~ /^(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) { skip = 1; print ""; print ""; next }
-        print held_line
+        if (is_mod($0)) {
+          skip = 1
+          for (j = 0; j < nbuf; j++) print ""
+          print ""; nbuf = 0; next
+        }
+        for (j = 0; j < nbuf; j++) print buf[j]
+        nbuf = 0
       }
       skip { print ""; next }
-      /^#\[cfg\(test\)\]/ { held = 1; held_line = $0; next }
+      /^#\[cfg\(((all|any)\()?test[,)]/ {
+        rest = $0
+        sub(/^#\[cfg\([^]]*\)\][[:space:]]*/, "", rest)
+        if (is_mod(rest)) { skip = 1; print ""; next }
+        held = 1; buf[0] = $0; nbuf = 1; next
+      }
       { print }
-      END { if (held) print held_line }
+      END { for (j = 0; j < nbuf; j++) print buf[j] }
     ' "$f" > "$mirror/$rel"
   else
     cp "$f" "$mirror/$rel"
@@ -145,9 +175,18 @@ for pf in "${pattern_files[@]}"; do
   done < "$pf"
 done
 
-grep_pat() {  # grep_pat INDEX [-o]  -- hits for one pattern; optional 7th column drops matching lines
+grep_pat() {  # grep_pat INDEX [-o]  -- hits for one pattern; optional 7th column drops hits whose full line matches
   if [[ -n "${unlesses[$1]}" ]]; then
-    grep_pat_raw "$@" | grep -vE -e "${unlesses[$1]}" || true
+    if [[ "${2:-}" == -o ]]; then
+      # `unless` must see the whole line, not the +/-70-char excerpt: keep the file:line
+      # keys that survive on full lines, then filter the excerpts by those keys.
+      local keys
+      keys="$(grep_pat_raw "$1" | grep -vE -e "${unlesses[$1]}" | cut -d: -f1,2 || true)"
+      [[ -z "$keys" ]] && return 0
+      grep_pat_raw "$@" | awk -F: 'NR == FNR { k[$0]; next } (($1 ":" $2) in k)' <(printf '%s\n' "$keys") - || true
+    else
+      grep_pat_raw "$@" | grep -vE -e "${unlesses[$1]}" || true
+    fi
   else
     grep_pat_raw "$@"
   fi

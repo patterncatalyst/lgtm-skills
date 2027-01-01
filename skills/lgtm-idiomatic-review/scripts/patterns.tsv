@@ -10,10 +10,10 @@
 #          an `if` column follows, to scan every file type.
 #   if     optional: an ERE the same file must also match for its hits to count
 #          (e.g. a framework import, so a Spring-only rule skips Quarkus files).
-#   unless optional: an ERE; an output line matching it is dropped (e.g. a build
-#          command that already passes --locked). Write - in `only` or `if` when a
-#          later column follows. It is applied to each whole output line (the
-#          excerpt in --hits mode), so keep the related text on one line.
+#   unless optional: an ERE; a hit whose full source line matches it is dropped
+#          (e.g. a build command that already passes --locked). The test runs on the
+#          whole line, in summary and --hits modes alike, so it may look anywhere on
+#          the line. Write - in `only` or `if` when a later column follows.
 #   regex  GNU grep -E (ERE). No backreferences: scan.sh wraps each regex in
 #          an extra group when excerpting long lines, which shifts numbering.
 #
@@ -99,35 +99,38 @@ watch	c	directory-scoped CMake command (use target_* commands)	^\s*(include_dire
 
 # --- Rust (authority: lgtm-systems-programming, ../references/rust-idioms.md)
 # Rust test code (a column-0 #[cfg(test)] mod block, tests/, benches/, build.rs, tests.rs)
-# is skipped by scan.sh before these rows run.
+# is skipped by scan.sh before these rows run; that detection is a heuristic.
+# Only files named exactly Containerfile or Dockerfile reach the container row.
+# Known limits of the unwrap/expect rows: a `//` inside a string literal (a URL) hides
+# the rest of that line, and text inside a string or block comment is still matched.
 ban	c	.unwrap() outside tests (return a typed error with ?)	^([^/]|/[^/])*\.unwrap\(\)	rs
 watch	c	.expect() outside tests (fine for a documented invariant; otherwise ?)	^([^/]|/[^/])*\.expect\(	rs
 ban	c	todo!/unimplemented!/dbg! left in example code	\b(todo|unimplemented|dbg)!\(	rs
-ban	c	try! macro (removed; use ?)	\btry!\(	rs
+ban	c	try! macro (deprecated since 1.39 and a reserved keyword from edition 2018; use ?)	\btry!\(	rs
 ban	c	std::mem::uninitialized (use MaybeUninit)	\bmem::uninitialized\b	rs
-ban	c	lazy_static (use std LazyLock / OnceLock, stable since 1.80)	\blazy_static\b	rs,Cargo.toml
-watch	c	once_cell (std LazyLock / OnceLock cover most uses since 1.80)	\bonce_cell\b	rs,Cargo.toml
-ban	c	failure / error-chain crate (unmaintained; thiserror for libraries, anyhow for binaries)	\b(failure|error_chain)::|\berror_chain!|^\s*(failure|error-chain)\s*=	rs,Cargo.toml
+ban	c	lazy_static (use std LazyLock (1.80) / OnceLock (1.70))	\blazy_static\b	rs,Cargo.toml
+watch	c	once_cell (std LazyLock (1.80) / OnceLock (1.70) cover most uses)	\bonce_cell\b	rs,Cargo.toml
+ban	c	failure / error-chain crate (unmaintained; thiserror for libraries, anyhow for binaries)	\b(failure|error_chain)::|\berror_chain!|^\s*(failure|error-chain)\s*=\s*["{]	rs,Cargo.toml
 watch	c	async-trait (native async fn in traits since 1.75; keep only for dyn Trait)	#\[async_trait\]|\basync[-_]trait\b	rs,Cargo.toml
 ban	c	axum 0.7 path syntax /:param or /*rest (axum 0.8 uses /{param} and /{*rest})	\.(route|nest|route_service|nest_service)\(\s*"[^"]*/[:*][A-Za-z_]	rs	axum
 ban	c	axum::Server / hyper::Server (removed; tokio TcpListener + axum::serve)	\baxum::Server\b|\bhyper::Server::bind\b	rs
 watch	c	plain axum extractor (default plaintext rejection; take Result<_, XRejection> or a custom extractor)	\b(Json|Query|Path|Form)\([^)]*\)\s*:\s*(Json|Query|Path|Form)<	rs	axum
 watch	c	one #[derive] with FromRow and Serialize (split the DB row from the API DTO)	#\[derive\([^)]*\bFromRow\b[^)]*\bSerialize\b|#\[derive\([^)]*\bSerialize\b[^)]*\bFromRow\b	rs
-ban	c	SQL built with format! (bind parameters: $1 and .bind())	\bquery(_as|_scalar)?(::<[^>]*>)?\(\s*&?format!\(	rs
+ban	c	SQL built with format! (bind parameters: $1 and .bind())	\bquery(_as|_scalar)?(::<[^>]*>)?\(\s*&?format!\(|\bAssertSqlSafe\(\s*&?format!\(	rs
 watch	c	sqlx query! macros (need a live database or committed .sqlx offline data in the build)	\bquery(_as|_scalar)?(_unchecked)?!\(	rs
 watch	c	Arc around a handle that is already cheap to clone (PgPool, FutureProducer, reqwest::Client)	\bArc<\s*((sqlx::)?(PgPool|MySqlPool|SqlitePool|Pool<)|(rdkafka::producer::)?FutureProducer>|reqwest::Client>)	rs
 watch	c	std::thread::sleep in async code (tokio::time::sleep)	\bthread::sleep\(	rs	\basync fn\b
 watch	c	blocking I/O in async code (std::fs, reqwest::blocking; tokio::fs or spawn_blocking)	\bstd::fs::|\breqwest::blocking\b	rs	\basync fn\b
-watch	c	block_on in async code (await it; block_on panics on a runtime thread)	\bblock_on\(	rs	\basync fn\b
-watch	c	rdkafka CommitMode::Sync on an async task (blocks a worker; store_offset + auto-commit, or CommitMode::Async)	\bCommitMode::Sync\b	rs	\basync fn\b
+watch	c	block_on in async code (await it; tokio's block_on panics inside a runtime, futures::executor::block_on blocks the worker)	\bblock_on\(	rs	\basync fn\b
+watch	c	rdkafka CommitMode::Sync on an async task (blocks a worker; store_offset_from_message(&msg) + auto-commit, or CommitMode::Async)	\bCommitMode::Sync\b	rs	\basync fn\b
 watch	c	rdkafka BaseConsumer in async code (StreamConsumer::recv().await)	\bBaseConsumer\b	rs	\basync fn\b
 watch	c	enable.auto.commit=true (check offsets are stored only after processing)	"enable\.auto\.commit"\s*,\s*"true\"	rs
 watch	c	println!/print! in a crate that uses tracing (use tracing macros)	^([^/]|/[^/])*\b(println|print)!\(	rs	\btracing\b
-watch	c	log crate / env_logger in a tracing service	\blog::(trace|debug|info|warn|error)!|\benv_logger\b|^\s*(log|env_logger)\s*=	rs,Cargo.toml
-watch	c	format! passed to a tracing macro (use the macro's formatting or fields)	\b(trace|debug|info|warn|error)!\(\s*&?format!\(	rs
+watch	c	log crate / env_logger in a tracing service	\blog::(trace|debug|info|warn|error)!|\benv_logger\b|^\s*(log|env_logger)\s*=\s*["{]	rs,Cargo.toml
+watch	c	format! passed to a tracing macro (use the macro's formatting or fields)	\b(trace|debug|info|warn|error)!\([^;]*\bformat!\(	rs
 watch	c	error flattened to a String (keep the typed error; thiserror #[from])	map_err\(\|[a-z_]+\|\s*([a-z_]+\.to_string\(\)|format!\()	rs
 watch	c	lint opt-out: allow(warnings) or allow(clippy::all/pedantic/unwrap_used/expect_used) (use #[expect(..., reason = ...)])	#!?\[allow\([^)]*\b(warnings|clippy::(all|pedantic|unwrap_used|expect_used))\b	rs
 watch	c	unsafe in example code (needs a SAFETY comment and a reason)	\bunsafe\s*(\{|fn\b|impl\b|extern\b)	rs
 watch	c	extern crate / #[macro_use] (2015-edition idiom; use paths)	^\s*(#\[macro_use\]\s*)?extern crate\b	rs
 watch	c	edition older than 2024	^\s*edition\s*=\s*"20(15|18|21)\"	Cargo.toml
-ban	c	cargo without --locked in a container or CI build (commit Cargo.lock; --locked everywhere)	(^\s*|[;&|(]\s*|\brun:\s*|\bRUN\s+)cargo\s+(build|test|check|clippy|run|install|fetch|doc|bench|nextest)\b	Containerfile,Dockerfile,yml,yaml	-	--locked|--frozen
+ban	c	cargo without --locked in a container or CI build (commit Cargo.lock; --locked everywhere)	(^\s*|[;&|(]\s*|\brun:\s*|\bRUN\s+(--[^ ]+\s+)*)([A-Z_][A-Z0-9_]*=[^ ]*\s+)*cargo\s+(\+[^ ]+\s+)?(build|test|check|clippy|run|install|fetch|doc|bench|nextest)\b	Containerfile,Dockerfile,yml,yaml	-	--locked|--frozen

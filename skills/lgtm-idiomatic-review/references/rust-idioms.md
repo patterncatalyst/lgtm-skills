@@ -9,20 +9,16 @@ edition guide, the Clippy lint list, each crate's documentation on docs.rs, and
 the SKILL: **reinvented** > **deprecated** > **structure** > **style**.
 
 Clippy is the first reviewer. A workspace that runs `cargo clippy --locked
---all-targets` with `-D warnings` already rejects many of the findings below. This
+--all-targets` with `-D warnings` already rejects many of these findings. This
 skill adds what Clippy does not see: an outdated crate idiom, a blocking call on an
 async task, a string-built query, a container build that can resolve new versions.
 Where a rule is greppable, `scripts/scan.sh` carries it; the rest is read by hand.
 
-The guiding rule: errors and ownership are expressed in types. A function that can
-fail returns a typed `Result`, a handle that must be shared is cheap to clone, and
-the compiler is asked to enforce what a comment would otherwise promise.
-
 ## `?` with typed errors, no `unwrap` in service code (structure)
 
 Service code returns `Result` and propagates with `?`. `.unwrap()` turns a
-recoverable condition into a panic that kills a task and, on a runtime thread, can
-take a worker with it. Scanner: `.unwrap()` outside tests is ban tier, `.expect()`
+recoverable condition into a panic. Tokio catches the panic: it aborts the task or
+the request, and with `panic = "abort"` in the profile it ends the process. Scanner: `.unwrap()` outside tests is ban tier, `.expect()`
 is watch tier.
 
 ```rust
@@ -54,7 +50,8 @@ establishes itself, such as parsing a constant; say so with
 `#[expect(clippy::expect_used, reason = "...")]`.
 
 `todo!()`, `unimplemented!()` and `dbg!()` do not belong in example code that is
-meant to run. `try!` was removed in edition 2018; write `?`.
+meant to run. `try!` has been deprecated since 1.39 and from edition 2018 `try` is
+a reserved keyword, so `try!(..)` does not parse (only `r#try!(..)` does); write `?`.
 
 ## `thiserror` for typed errors, `anyhow` at the edge (structure)
 
@@ -104,7 +101,7 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, Json(ErrorBody { error: reason })).into_response()
             }
             Self::Database(source) => {
-                tracing::error!("database error: {source}");
+                tracing::error!(error = %source, "database error");
                 (StatusCode::INTERNAL_SERVER_ERROR, Json(ErrorBody { error: "internal error" }))
                     .into_response()
             }
@@ -194,10 +191,16 @@ keep one struct.
 Bind parameters with `$1` and `.bind(value)`. Building SQL with `format!` puts user
 input in the statement text. Scanner: ban tier.
 
+sqlx 0.9 makes this harder to write by accident: the `query*` functions take an
+`impl SqlSafeStr`, which a `&'static str` satisfies and a formatted `String` does
+not, so `query(&format!(..))` no longer compiles. The remaining way to do it is to
+assert the string is safe with `AssertSqlSafe`, and that call is what to flag. The
+scanner also still matches the older `query(&format!(..))` form for pre-0.9 code.
+
 ```rust
 // before
 let sql = format!("SELECT * FROM orders WHERE sku = '{sku}'");
-sqlx::query(&sql).fetch_all(&pool).await?;
+sqlx::query(AssertSqlSafe(sql)).fetch_all(&pool).await?;
 
 // after
 sqlx::query_as::<_, OrderRow>("SELECT id, sku, total FROM orders WHERE sku = $1")
@@ -229,7 +232,8 @@ and stalls every task scheduled on it.
 | `std::thread::sleep` | `tokio::time::sleep(..).await` |
 | `std::fs::*` | `tokio::fs::*`, or `spawn_blocking` for a larger job |
 | `reqwest::blocking` | the async `reqwest::Client` |
-| `Handle::block_on` / `block_on` | `.await` the future; `block_on` inside a runtime panics |
+| `Handle::block_on` / `Runtime::block_on` | `.await` the future; tokio's `block_on` panics inside a runtime |
+| `futures::executor::block_on` | `.await` the future; it blocks the worker thread |
 | heavy CPU work | `tokio::task::spawn_blocking` or a rayon pool |
 
 A client library with a blocking transport, such as an exporter that uses
@@ -245,7 +249,8 @@ guard before awaiting, or use `tokio::sync::Mutex` when the lock must span an aw
 `#[tokio::main]` is multi-threaded by default and needs the `rt-multi-thread`
 feature.
 
-All four scanner rows for this section are watch tier and fire only in files that
+The three scanner rows for this section (`std::thread::sleep`, `std::fs` and
+`reqwest::blocking`, `block_on`) are watch tier and fire only in files that
 contain an `async fn`. Startup code that runs before the server accepts traffic may
 read a file synchronously.
 
@@ -275,8 +280,8 @@ Delivery semantics come from when the offset is committed. Disable
 does not lose the record. Two ways to do that:
 
 - `enable.auto.commit=false` and `commit_message` after processing.
-- `enable.auto.offset.store=false` with auto commit on, and `store_offset` after
-  processing; librdkafka commits stored offsets in the background.
+- `enable.auto.offset.store=false` with auto commit on, and
+  `store_offset_from_message(&msg)` after processing; librdkafka commits stored offsets in the background.
 
 `enable.auto.commit=true` with the default automatic offset store can commit an
 offset before the handler finished. The scanner reports the setting as watch tier.
@@ -329,7 +334,9 @@ tracing::info!(order_id = %id, "order placed");
 - `%` records a value with `Display`, `?` with `Debug`. A structured field can be
   queried in the log backend; text interpolated into the message cannot.
 - A message that interpolates with the macro's own formatting, `info!("started {n}")`,
-  is fine. Calling `format!` inside the macro allocates before the level check.
+  is fine. Calling `format!` inside the macro costs an extra allocation when the
+  level is enabled and gives up the structured fields; the arguments are not
+  evaluated when the level is disabled.
 - `#[tracing::instrument(skip(pool), err)]` creates a span per call and records the
   returned error. Skip arguments that are large or secret.
 - Do not mix the `log` crate and `env_logger` into a service that uses `tracing`;
@@ -356,8 +363,8 @@ lazy_static! { static ref PATTERN: Regex = Regex::new("^[a-z]+$").unwrap(); }
 static PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z]+$").expect("constant pattern"));
 ```
 
-`std::sync::LazyLock` and `OnceLock` are stable since 1.80 and replace `lazy_static`
-and most uses of `once_cell`. Scanner: `lazy_static` is ban tier and `once_cell` is
+`std::sync::OnceLock` is stable since 1.70 and `LazyLock` since 1.80; together they
+replace `lazy_static` and most uses of `once_cell`. Scanner: `lazy_static` is ban tier and `once_cell` is
 watch tier. Use `Arc<str>` or `Arc<T>` for immutable shared data and avoid a `Mutex`
 when an atomic or a channel does the job.
 
@@ -392,9 +399,9 @@ tests.
   `[workspace.package]`; members inherit with `edition.workspace = true`.
 - `rust-version` states the minimum toolchain, and `rust-toolchain.toml` pins the
   one the build uses.
-- `[workspace.lints]` holds the policy (`unsafe_code = "forbid"`,
-  `clippy::unwrap_used = "deny"`), and each member opts in with
-  `[lints] workspace = true`.
+- `[workspace.lints]` holds the policy (`[workspace.lints.rust] unsafe_code =
+  "forbid"` and `[workspace.lints.clippy] unwrap_used = "deny"`), and each member
+  opts in with `[lints] workspace = true`.
 - Dependencies are declared once in `[workspace.dependencies]` with three-part
   versions; members write `tokio.workspace = true`.
 - Commit `Cargo.lock` for every binary workspace, and pass `--locked` to every
@@ -432,7 +439,10 @@ ENTRYPOINT ["/usr/local/bin/app"]
 - `--locked` on every `cargo` line, so the image builds the versions in
   `Cargo.lock` and nothing newer. The scanner treats a `cargo build`, `test`,
   `check`, `clippy`, `run` or `install` without `--locked` or `--frozen` in a
-  Containerfile, Dockerfile or workflow as ban tier. Keep each cargo command on one
+  Containerfile, Dockerfile or workflow as ban tier, including after `RUN --mount=..`,
+  an environment assignment or a `+toolchain`. Only files named exactly
+  `Containerfile` or `Dockerfile` are picked up; a variant such as
+  `Containerfile.build` is not. Keep each cargo command on one
   line so the check can see its flags.
 - A `deps` stage that compiles against placeholder sources keeps the compiled
   dependencies in a layer; editing application code rebuilds only the application.
@@ -444,8 +454,13 @@ ENTRYPOINT ["/usr/local/bin/app"]
 ## Tests (structure)
 
 - Unit tests sit in a `#[cfg(test)] mod tests` at the end of the file they cover;
-  integration tests live under `tests/`. The scanner skips both, so `unwrap` and
-  `expect` in tests do not appear.
+  integration tests live under `tests/`. The scanner skips both with a heuristic that
+  can miss or over-report, so `unwrap` and `expect` in tests usually do not appear.
+  It blanks a column-0 `#[cfg(test)]` module (also `cfg(all(test, ..))` and
+  `cfg(any(test, ..))`, and after other attributes) through the end of the file, so
+  code placed after that module is not scanned. An indented `#[cfg(test)]` inside an
+  `impl` is scanned, and so is a `src/tests/` directory that has no `Cargo.toml` of
+  its own.
 - Clippy agrees when `clippy.toml` sets `allow-unwrap-in-tests` and
   `allow-expect-in-tests`.
 - Use `#[tokio::test]` for async tests, `expect_err` to assert a failure, and a
@@ -457,10 +472,10 @@ ENTRYPOINT ["/usr/local/bin/app"]
 
 | Before | After |
 |--------|-------|
-| `try!(expr)` | `expr?` |
+| `try!(expr)` (deprecated 1.39, not parseable in edition 2018+) | `expr?` |
 | `std::mem::uninitialized` | `MaybeUninit` |
 | `extern crate`, `#[macro_use]` | `use` paths |
-| `lazy_static!`, `once_cell::sync::Lazy` | `std::sync::LazyLock`, `OnceLock` (1.80) |
+| `lazy_static!`, `once_cell::sync::Lazy` | `std::sync::LazyLock` (1.80), `OnceLock` (1.70) |
 | `#[async_trait]` on a trait used statically | native `async fn` in traits (1.75) |
 | `failure`, `error-chain` | `thiserror` for typed errors, `anyhow` at the edge |
 | `axum::Server`, `hyper::Server::bind` | `axum::serve(TcpListener, app)` |
@@ -485,6 +500,9 @@ ENTRYPOINT ["/usr/local/bin/app"]
   traffic.
 - Format interpolation inside a tracing message, `info!("started {n}")`.
 - `unwrap`, `expect` and `println!` in tests, benches and `build.rs`.
+- Scanner blind spots on the `.unwrap()` and `.expect(` rows: a `//` inside a string
+  literal, such as `"http://x"`, hides the rest of that line, so a later `.unwrap()`
+  is missed; an `.unwrap()` written inside a string or a block comment is reported.
 - `unsafe` in a chapter whose subject is the failure
   (`lgtm-systems-programming` demos are marked LAB-ONLY).
 - `chrono` versus `time`: pick the one the workspace already uses.
