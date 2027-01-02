@@ -24,7 +24,7 @@ Twenty-five skills. Full descriptions and bundled assets are in
 | `lgtm-presentation-conference` | Vendor-neutral dark navy and teal conference decks (DevNexus and other events) with pptxgenjs, open fonts, and brand slots for the event or speaker. |
 | `lgtm-blog` | Author a Pattern Catalyst Blog post end to end: house voice, paired figures, back-links to the source project, hub feature, Jekyll build check. |
 | `lgtm-professional-voice` | Voice pass for sites, workshops, and decks written for engineers: scan script, ranked rules, before/after examples. |
-| `lgtm-idiomatic-review` | Idiomatic-code review for examples/tutorials: per-stack idiom checklists (Quarkus, Spring Boot, FastAPI, .NET, Go, C++, Kubernetes/Helm), a conservative anti-pattern scanner, behavior-preserving fixes. |
+| `lgtm-idiomatic-review` | Idiomatic-code review for examples/tutorials: per-stack idiom checklists (Quarkus, Spring Boot, FastAPI, .NET, Go, C++, Rust, Kubernetes/Helm), a conservative anti-pattern scanner, behavior-preserving fixes. |
 | `lgtm-issue-reporting` | Upstream bug reports in one house format: minimal reproducer repo with red-today tests and green controls, version matrix incl. a locally built `main`, duplicate search, fixed issue sections, file only on the user's go-ahead. |
 | `lgtm-docker-stack` | Local Grafana LGTM observability stack (plus Postgres, Kafka, Apicurio) via **docker compose**. |
 | `lgtm-podman-stack` | Local Grafana LGTM observability stack via **podman compose**. |
@@ -133,7 +133,7 @@ They are designed to compose:
 - **`lgtm-idiomatic-review` is the code-idiom sibling of `lgtm-professional-voice`.**
   Where professional-voice owns the prose, this one owns the code: it reads example
   and tutorial code against per-stack idiom checklists (Quarkus, Spring Boot 4,
-  FastAPI/Python, .NET 10, Go, C++23, Kubernetes/Helm) and runs a conservative
+  FastAPI/Python, .NET 10, Go, C++23, Rust, Kubernetes/Helm) and runs a conservative
   anti-pattern scanner, flagging and fixing reinvented framework features, deprecated
   APIs, and non-idiomatic structure without changing behavior. It defers to the
   scaffold skills (`lgtm-quarkus`, `lgtm-spring-boot`, `lgtm-python`, `lgtm-csharp`,

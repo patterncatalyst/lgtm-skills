@@ -1,6 +1,6 @@
 ---
 name: lgtm-idiomatic-review
-description: "Idiomatic-code review pass for example and tutorial code written for engineers. Reads code against a per-stack idiom checklist and runs a conservative scanner for high-signal anti-patterns, then flags reinvented framework features, deprecated APIs, non-idiomatic structure, and reinventing-the-wheel — and fixes the substantive ones WITHOUT changing behavior. Stack-aware for Quarkus, Spring Boot 4, Apache Camel, FastAPI/Python (and core Python), .NET 10 / ASP.NET Core, Go, C++23 (Drogon, librdkafka, libpq), and Kubernetes/Helm/kustomize (and general service code); defers to the scaffold skills (lgtm-quarkus, lgtm-spring-boot, lgtm-camel, lgtm-python, lgtm-systems-programming, lgtm-crc, lgtm-minikube-stack, lgtm-docker-stack) and the official framework docs for the authoritative way. Ships a runnable scan script (per-pattern counts, per-file totals, excerpt mode, CI gate) and ranked per-stack rules with before/after. Use whenever the user says 'idiomatic review', 'is this idiomatic', 'code review for idioms', 'review for best practices', 'are we using X the right way', 'idiom pass', 'reinventing the wheel', 'anti-patterns', 'use the framework properly', 'review the example before release', or asks to run it 'before release / before verified / in Batch D'. Pairs with lgtm-professional-voice (prose) and runs in the validation phase of lgtm-relay."
+description: "Idiomatic-code review pass for example and tutorial code written for engineers. Reads code against a per-stack idiom checklist and runs a conservative scanner for high-signal anti-patterns, then flags reinvented framework features, deprecated APIs, non-idiomatic structure, and reinventing-the-wheel, and fixes the substantive ones WITHOUT changing behavior. Stack-aware for Quarkus, Spring Boot 4, Apache Camel, FastAPI/Python (and core Python), .NET 10 / ASP.NET Core, Go, C++23 (Drogon, librdkafka, libpq), Rust (axum, sqlx, rdkafka, tokio, tracing), and Kubernetes/Helm/kustomize (and general service code); defers to the scaffold skills (lgtm-quarkus, lgtm-spring-boot, lgtm-camel, lgtm-python, lgtm-systems-programming, lgtm-crc, lgtm-minikube-stack, lgtm-docker-stack) and the official framework docs for the authoritative way. Ships a runnable scan script (per-pattern counts, per-file totals, excerpt mode, CI gate) and ranked per-stack rules with before/after. Use whenever the user says 'idiomatic review', 'is this idiomatic', 'code review for idioms', 'review for best practices', 'are we using X the right way', 'idiom pass', 'reinventing the wheel', 'anti-patterns', 'use the framework properly', 'review the example before release', or asks to run it 'before release / before verified / in Batch D'. Pairs with lgtm-professional-voice (prose) and runs in the validation phase of lgtm-relay."
 ---
 
 # Idiomatic review
@@ -89,6 +89,7 @@ scaffold skill and framework doc.
 | .NET 10 / ASP.NET Core | `references/dotnet-idioms.md` | the dependency policy, `lgtm-docker-stack`; ASP.NET Core 10 & .NET docs |
 | Go | `references/go-idioms.md` | `lgtm-docker-stack` (Go snippet); Go release notes, pkg.go.dev |
 | C++23 (Drogon, librdkafka, libpq) | `references/cpp-idioms.md` | `lgtm-systems-programming`, `lgtm-docker-stack` (C++ snippet); cppreference, library docs |
+| Rust (axum, sqlx, rdkafka, tokio, tracing) | `references/rust-idioms.md` | `lgtm-systems-programming`; Rust release notes, Clippy lints, docs.rs crate docs |
 | Kubernetes / Helm / kustomize / OpenShift | `references/kubernetes-helm-idioms.md` | `lgtm-minikube-stack`, `lgtm-crc`, `lgtm-docker-stack`; Kubernetes & Helm docs |
 | Cross-cutting (any stack) | `references/general-idioms.md` | the project's own conventions |
 
@@ -113,7 +114,7 @@ scaffold skill and framework doc.
 ## Procedure
 
 **1. Identify the stacks.** Which of Quarkus, Spring Boot, Apache Camel,
-Python/FastAPI, .NET, Go, C++, Kubernetes/Helm are present (a service can be
+Python/FastAPI, .NET, Go, C++, Rust, Kubernetes/Helm are present (a service can be
 more than one: a Camel route on Quarkus reads against both checklists). Read the
 matching `references/`
 checklist(s) and skim the relevant scaffold skill so "idiomatic here" means the
@@ -131,6 +132,16 @@ $S --hits on_event path/to/repo       # file:line excerpts for one pattern
 $S --hits all --tier ban path/to/repo
 $S --fail --tier ban .                # exit 1 on any ban-tier hit (CI / pre-commit)
 ```
+
+Rust test code is skipped by a heuristic that can miss or over-report: a column-0
+`#[cfg(test)]` module (`mod name {`, also after other attributes or as
+`cfg(all(test, ..))`) to the end of the file, `tests/` and `benches/` inside a crate,
+`build.rs`, `tests.rs` and files with `#![cfg(test)]`. So `unwrap` and `expect` in
+tests usually do not appear, code after a column-0 test module is not scanned, and
+an indented `#[cfg(test)]` inside an `impl` is scanned. A Rust workspace also gets
+`Cargo.toml`, Containerfile and workflow rows (for example `cargo` without
+`--locked`). Run `scripts/self-test.sh` after changing
+the scanner or the pattern table.
 
 `ban` = a clear anti-pattern, rewrite by default. `watch` = review by hand; many
 are legitimate in context. The scanner is deliberately conservative: it only
@@ -154,10 +165,11 @@ the surrounding code's conventions, not your own preference. Re-read the
 function after editing.
 
 **6. Verify.** Re-run the scanner (ban-tier near zero, each survivor kept for a
-stated reason). Then run the project's own gate — `tests/verify.sh`, `mvn test`,
-`pytest`, `helm lint`, `kustomize build`, whatever the project uses — and
-confirm it still passes. An idiom fix that breaks a test was a behavior change
-in disguise; revert it and escalate.
+stated reason). Then run the project's own gate: `tests/verify.sh`, `mvn test`,
+`pytest`, `helm lint`, `kustomize build`, `cargo clippy --locked --all-targets` and
+`cargo test --locked` for Rust, whatever the project uses. Confirm it still passes.
+An idiom fix that breaks a test was a behavior change in disguise; revert it and
+escalate.
 
 **7. Commit** as `refactor(scope):` for structure, `fix(scope):` for a
 deprecated-API correction, or `style(scope):` for style-only, with a body that
@@ -212,7 +224,9 @@ touched and read them against the stack checklist.
 - `references/dotnet-idioms.md` — .NET 10 minimal APIs: health checks, host lifetime, EF Core, options, IHttpClientFactory + resilience, ProblemDetails, before/after
 - `references/go-idioms.md` — Go 1.27 stdlib-first: http.Server shutdown, ServeMux patterns, errors, slog, pgx v5, goroutine lifetimes, before/after
 - `references/cpp-idioms.md` — C++23: RAII, async-signal-safe shutdown, libpq/librdkafka/Drogon usage, CMake + Conan 2, before/after
+- `references/rust-idioms.md`: Rust 1.101 / edition 2024: `?` with thiserror and anyhow, axum 0.8, sqlx 0.9, tokio blocking rules, rdkafka commit semantics, tracing, LazyLock, `--locked` container builds, before/after
 - `references/kubernetes-helm-idioms.md` — probes, resources, kustomize, Helm, OpenShift idioms, before/after
 - `references/general-idioms.md` — cross-cutting idioms: don't reinvent, match conventions, consistent error shapes
 - `scripts/scan.sh` — the scanner; takes one or more files and/or directories (`--help` for options)
-- `scripts/patterns.tsv` — the pattern table; high-signal anti-patterns only, tiered ban/watch, scoped by extension or file name and optionally by a same-file regex (`if` column)
+- `scripts/patterns.tsv`: the pattern table. It holds high-signal anti-patterns only, tiered ban/watch, scoped by extension or file name, optionally by a same-file regex (`if` column), and optionally with an `unless` column that drops hits whose line matches
+- `scripts/self-test.sh`: fixture-based test of the scanner and the Rust rows; runs in CI
