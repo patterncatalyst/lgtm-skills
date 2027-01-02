@@ -44,6 +44,42 @@ expect_total() {  # expect_total DIR EXPECTED DESCRIPTION
   if [[ "$got" == "$2" ]]; then ok "$3 = $2"; else bad "$3: expected $2, got $got"; fi
 }
 
+case_shared() {
+  local t
+
+  # One stable, obvious row per non-Rust stack: the shared plumbing must still find it.
+  t="$work/shared-py"; mkdir -p "$t"
+  printf 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.on_event("startup")\nasync def up():\n    pass\n' > "$t/main.py"
+  expect_label "$t" 'deprecated @app.on_event' 1
+
+  t="$work/shared-java"; mkdir -p "$t"
+  printf 'package x;\nimport javax.persistence.Entity;\nclass A {}\n' > "$t/A.java"
+  expect_label "$t" 'javax.* Jakarta EE import' 1
+
+  t="$work/shared-go"; mkdir -p "$t"
+  printf 'package main\n\nimport "io/ioutil"\n\nfunc main() { _ = ioutil.Discard }\n' > "$t/main.go"
+  expect_label "$t" 'io/ioutil' 1
+
+  t="$work/shared-cpp"; mkdir -p "$t"
+  printf '#include <cstring>\nvoid f(char* d, const char* s) {\n  strcpy(d, s);\n}\n' > "$t/a.cpp"
+  expect_label "$t" 'unbounded C string function' 1
+
+  # A clean tree in each stack reports nothing.
+  t="$work/shared-clean"; mkdir -p "$t"
+  printf 'def f():\n    return 1\n' > "$t/a.py"
+  printf 'int main() { return 0; }\n' > "$t/a.cpp"
+  expect_total "$t" 0 "clean py + cpp tree"
+
+  # Non-Rust Containerfile row (watch requirements.txt) still reports at the right line,
+  # including after a continuation block.
+  t="$work/shared-cf"; mkdir -p "$t"
+  printf 'FROM ubi\nRUN pip install \\\n    --no-cache-dir \\\n    flask\nCOPY requirements.txt .\n' > "$t/Containerfile"
+  expect_label "$t" 'requirements.txt' 1
+  local out
+  out="$(bash "$scan" --hits requirements "$t")"
+  if [[ "$out" == *"Containerfile:5:"* ]]; then ok "Containerfile row after a continuation reports line 5"; else bad "Containerfile line number: $out"; fi
+}
+
 case_rust() {
   local bad_dir="$work/rust-bad" good_dir="$work/rust-good"
   mkdir -p "$bad_dir/src" "$bad_dir/.github/workflows" "$good_dir/src" "$good_dir/.github/workflows"
@@ -332,6 +368,23 @@ EOF
   printf 'fn it() { x.unwrap(); }\n' > "$t/src/tests/mod.rs"
   expect_label "$t" '.unwrap() outside tests' 1
 
+  # Containerfile continuation lines are joined in the mirror.
+  t="$work/case-cf1"; mkdir -p "$t"
+  printf 'FROM rust\nRUN cargo build --release \\\n    --locked\n' > "$t/Containerfile"
+  expect_label "$t" 'cargo without --locked' 0
+
+  t="$work/case-cf2"; mkdir -p "$t"
+  printf 'FROM rust\nRUN set -e; \\\n    cargo fetch\n' > "$t/Containerfile"
+  expect_label "$t" 'cargo without --locked' 1
+  local cfout
+  cfout="$(bash "$scan" --hits cargo "$t")"
+  if [[ "$cfout" == *"Containerfile:2:"* && "$cfout" != *"Containerfile:3:"* ]]; then ok "joined RUN reports at its first line (2)"; else bad "joined RUN line: $cfout"; fi
+
+  t="$work/case-cf3"; mkdir -p "$t"
+  printf 'FROM rust\nRUN set -e; \\\n    cargo fetch --locked\nRUN cargo test\n' > "$t/Containerfile"
+  cfout="$(bash "$scan" --hits cargo "$t")"
+  if [[ "$cfout" == *"Containerfile:4:"* && "$(grep -c 'Containerfile:' <<< "$cfout")" == 1 ]]; then ok "single line after a continuation block reports line 4"; else bad "line after continuation: $cfout"; fi
+
   # Gate exit codes.
   local rc
   rc=0; bash "$scan" --fail --tier ban "$bad_dir" > /dev/null || rc=$?
@@ -341,6 +394,7 @@ EOF
 }
 
 case_rust
+case_shared
 
 printf -- '--\n%d checks, %d failed\n' "$checks" "$fails"
 [[ "$fails" -eq 0 ]]

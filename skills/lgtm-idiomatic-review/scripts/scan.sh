@@ -31,15 +31,23 @@
 # followed, possibly after more #[..] attribute lines, by `mod name {` blanks everything
 # from there to the end of the file, so code after a column-0 test module is not
 # scanned. An indented #[cfg(test)] (inside an impl) and a src/tests/ directory without
-# its own Cargo.toml are scanned.
+# its own Cargo.toml are scanned. A Rust file named directly on the command line
+# (e.g. `scan.sh tests/b.rs`) is scanned, because the scan root is its own directory.
 #
 # A pattern row may carry a 7th column, `unless`: a hit whose full source line matches it
 # is dropped.
+#
+# Containerfile and Dockerfile: in the temp mirror only, backslash-continued lines are
+# joined into the first physical line, and each consumed line becomes an empty line, so
+# a multi-line RUN is matched as one command and reported at the line number of its first
+# line, and later line numbers stay correct. A trailing CR (CRLF files) is dropped. The
+# scanned tree is not modified; other file types are untouched.
 #
 # Read-only: the tree is never modified. This scanner is deliberately
 # conservative — it carries only anti-patterns that rarely false-positive.
 # Everything nuanced (a missing response_model, a wrong probe, field injection)
 # is left to the per-stack checklists in ../references/, not grepped.
+# ---
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -59,7 +67,7 @@ while [[ $# -gt 0 ]]; do
     --exclude)  excludes+=("$2"); shift 2 ;;
     --patterns) pattern_files+=("$2"); shift 2 ;;
     --fail)     fail=1; shift ;;
-    -h|--help)  sed -n '2,41p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help)  sed -n '2,/^# ---$/p' "$0" | sed '$d' | sed 's/^# \?//'; exit 0 ;;
     -*)         echo "unknown option: $1" >&2; exit 2 ;;
     *)          roots+=("$1"); shift ;;
   esac
@@ -154,6 +162,15 @@ while IFS= read -r -d '' f; do
       }
       { print }
       END { for (j = 0; j < nbuf; j++) print buf[j] }
+    ' "$f" > "$mirror/$rel"
+  elif [[ "$(basename "$f")" == Containerfile || "$(basename "$f")" == Dockerfile ]]; then
+    awk '
+      { line = $0; sub(/\r$/, "", line) }
+      !joining { cur = ""; n = 0 }
+      { n++ }
+      line ~ /\\$/ { cur = cur substr(line, 1, length(line) - 1) " "; joining = 1; next }
+      { cur = cur line; print cur; for (k = 1; k < n; k++) print ""; joining = 0 }
+      END { if (joining) { print cur; for (k = 1; k < n; k++) print "" } }
     ' "$f" > "$mirror/$rel"
   else
     cp "$f" "$mirror/$rel"

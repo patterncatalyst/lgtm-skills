@@ -14,6 +14,9 @@
 #          (e.g. a build command that already passes --locked). The test runs on the
 #          whole line, in summary and --hits modes alike, so it may look anywhere on
 #          the line. Write - in `only` or `if` when a later column follows.
+#   Containerfile and Dockerfile are scanned with backslash-continued lines joined into
+#   the first physical line (later lines blank, so line numbers are unchanged), so a
+#   multi-line RUN matches as one command and `unless` sees all of it.
 #   regex  GNU grep -E (ERE). No backreferences: scan.sh wraps each regex in
 #          an extra group when excerpting long lines, which shifts numbering.
 #
